@@ -1,4 +1,4 @@
-﻿from .nodes_api_settings import RelayAPISettings
+from .nodes_api_settings import RelayAPISettings
 from .nodes_video_generator import RelayGrokVideo, RelayVideoGenerator
 from .nodes_image_generator import (
     RelayBanana2ImageGenerator,
@@ -12,6 +12,12 @@ from .nodes_sound_generator import RelaySoundGenerator
 from .nodes_suno_direct import RelaySunoDirectGenerator, RelaySunoDirectPlayer
 from .nodes_text_generator import RelayLLMText, RelayLLMTextBatch
 from .nodes_grok_imagine_video import RelayGrokImagineVideo
+from .nodes_ll_veo_3_1 import LLVeo31
+from .nodes_ll_kling import LLKling
+from .nodes_ll_vidu_q3 import LLViduQ3
+from .nodes_ll_queren_grok import LLQuerenGrok
+from .nodes_ll_doubao_seedance2 import LLDoubaoSeedance2
+from .nodes_ll_wan_video import LLWanVideo
 from .nodes.GPTImage import GPTImage2CFullSize
 from .nodes.Doubao import (
     LLDoubaoSeedream40,
@@ -56,6 +62,11 @@ except Exception:
     pass
 
 NODE_CLASS_MAPPINGS = {
+    "LLKling": LLKling,
+    "LLWanVideo": LLWanVideo,
+    "LLViduQ3": LLViduQ3,
+    "LLDoubaoSeedance2": LLDoubaoSeedance2,
+    "LLVeo31": LLVeo31,
     "RelayVideoGenerator": RelayGrokVideo,
     "RelayGPTImage2Generator": RelayGPTImage2Generator,
     "LLGPTImage2TransparentGenerator": LLGPTImage2TransparentGenerator,
@@ -65,6 +76,7 @@ NODE_CLASS_MAPPINGS = {
     "RelayLLMText": RelayLLMText,
     "RelayLLMTextBatch": RelayLLMTextBatch,
     "RelayGrokImagineVideo": RelayGrokImagineVideo,
+    "LLQuerenGrok": LLQuerenGrok,
     "GPTImage2CFullSize": GPTImage2CFullSize,
     "LLGPTImage25Generator": LLGPTImage25Generator,
     "LLDoubaoSeedream40": LLDoubaoSeedream40,
@@ -79,6 +91,11 @@ NODE_CLASS_MAPPINGS = {
 NODE_CLASS_MAPPINGS.update(TEXT_TO_CSV_NODE_CLASS_MAPPINGS)
 
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "LLKling": "LL-kling-video",
+    "LLWanVideo": "LL-wan-video",
+    "LLViduQ3": "LL-vidu-q3-video",
+    "LLDoubaoSeedance2": "LL-doubao-seedance2-video",
+    "LLVeo31": "LL-veo-3-1-video",
     "RelayVideoGenerator": "LL-Grok Video",
     "RelayGPTImage2Generator": "LL-GPT-Image2 Generator",
     "LLGPTImage2TransparentGenerator": "image2-transparent",
@@ -88,6 +105,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "RelayLLMText": "LL-LLM Text",
     "RelayLLMTextBatch": "LL-LLM Text Batch",
     "RelayGrokImagineVideo": "LL-grok-imagine-video",
+    "LLQuerenGrok": "LL-q-grok-video",
     "GPTImage2CFullSize": "LL-gpt-image-2-c低价",
     "LLGPTImage25Generator": "LL GPT Image 2.5 Generator",
     "LLDoubaoSeedream40": "LL-doubao-seedream-4.0",
@@ -104,6 +122,7 @@ NODE_DISPLAY_NAME_MAPPINGS.update(TEXT_TO_CSV_NODE_DISPLAY_NAME_MAPPINGS)
 WEB_DIRECTORY = "./js"
 
 __all__ = ['NODE_CLASS_MAPPINGS', 'NODE_DISPLAY_NAME_MAPPINGS', 'WEB_DIRECTORY']
+
 
 
 

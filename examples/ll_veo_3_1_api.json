@@ -1,0 +1,26 @@
+{
+  "1": {
+    "class_type": "LLVeo31",
+    "inputs": {
+      "model": "veo_3_1-fast",
+      "apikey": "",
+      "prompt": "A slow cinematic camera move through a sunlit forest, leaves swaying gently, natural ambient sound.",
+      "size": "1280x720",
+      "resolution": "720p",
+      "duration": "8",
+      "watermark": false,
+      "poll_interval": 5,
+      "max_wait_time": 1200
+    },
+    "_meta": {"title": "LL-veo-3-1-video"}
+  },
+  "2": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": ["1", 0],
+      "filename_prefix": "LLAI/veo_3_1",
+      "format": "auto",
+      "codec": "auto"
+    }
+  }
+}

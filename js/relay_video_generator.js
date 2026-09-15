@@ -82,6 +82,11 @@ function needsPlatformApply(node, platform) {
 }
 
 function applyPlatform(node, platform, preferredSize) {
+    if (node.widgets?.some(w => w.name === "api_base") &&
+        ["RelayVideoGenerator", "RelayGrokVideo", "RelayGrokImagineVideo"].includes(node.comfyClass)) {
+        node._applyGrokSiteProfile?.(preferredSize);
+        return;
+    }
     const plat = (platform || "Grok").trim();
     let changed = false;
     const maxImg = plat === "Veo" ? VEO_MAX_IMAGES : GROK_MAX_IMAGES;
@@ -178,6 +183,78 @@ function hasImageConnected(node) {
     return false;
 }
 
+function isCnGrokNode(node) {
+    const base = node.widgets?.find(w => w.name === "api_base")?.value;
+    return String(base || "").replace(/\/+$/, "") === "https://cn.llai.xin";
+}
+
+function installGrokSiteProfile(node) {
+    const imagine = node.comfyClass === "RelayGrokImagineVideo";
+    const widgets = Object.fromEntries((node.widgets || []).map(w => [w.name, w]));
+    const legacy = imagine ? {
+        aspect_ratio: ["16:9", "9:16", "1:1", "3:2", "2:3"],
+        duration: ["6", "10", "15", "30"],
+    } : {
+        model: [...widgets.model.options.values],
+        ratio: [...GROK_RATIOS],
+        duration: [...GROK_DURATIONS],
+    };
+    const cn = imagine ? {
+        aspect_ratio: ["16:9", "9:16", "1:1"],
+        duration: Array.from({ length: 15 }, (_, i) => String(i + 1)),
+    } : {
+        model: ["grok-video-3"],
+        ratio: ["16:9", "9:16", "1:1", "3:2", "2:3"],
+        duration: [...GROK_DURATIONS],
+    };
+    const names = [...Object.keys(legacy), imagine ? "after_control" : "size"];
+    const snapshot = () => Object.fromEntries(names.filter(n => widgets[n]).map(n => [n, widgets[n].value]));
+    node.properties ||= {};
+    const saved = node.properties.llai_grok_site_values ||= {};
+    // Keep the original site's values when first adapting a newly created node.
+    saved.legacy ||= snapshot();
+    let activeSite;
+    node._applyGrokSiteProfile = (preferredSize) => {
+        const site = isCnGrokNode(node) ? "cn" : "legacy";
+        if (activeSite === site) return;
+        if (activeSite) saved[activeSite] = snapshot();
+        const choices = site === "cn" ? cn : legacy;
+        const previous = activeSite ? saved[site] : null;
+        if (previous) {
+            for (const name of names) {
+                if (widgets[name] && previous[name] !== undefined) widgets[name].value = previous[name];
+            }
+        }
+        for (const [name, values] of Object.entries(choices)) {
+            const widget = widgets[name];
+            if (!widget) continue;
+            widget.options.values = [...values];
+            if (!values.includes(String(widget.value))) {
+                widget.value = name === "duration" ? "10" : values[0];
+            }
+        }
+        const unsupported = widgets[imagine ? "after_control" : "duration"];
+        if (site === "cn") hideWidget(unsupported);
+        else showWidget(unsupported);
+        activeSite = site;
+        saved[site] = snapshot();
+        preserveNodeSize(node, preferredSize || [...node.size]);
+        app.graph.setDirtyCanvas(true);
+    };
+    const originalCallback = widgets.api_base.callback;
+    widgets.api_base.callback = function () {
+        const result = originalCallback?.apply(this, arguments);
+        node._applyGrokSiteProfile();
+        return result;
+    };
+    const serialize = node.onSerialize;
+    node.onSerialize = function () {
+        saved[activeSite] = snapshot();
+        return serialize?.apply(this, arguments);
+    };
+    node._applyGrokSiteProfile();
+}
+
 app.registerExtension({
     name: "RelayAPI.VideoGenerator",
 
@@ -206,7 +283,7 @@ app.registerExtension({
                 apiKeyW.inputEl.spellcheck = false;
             }
 
-            if (apiBaseW) hideWidget(apiBaseW);
+            if (apiBaseW) showWidget(apiBaseW);
 
             if (apiKeyW && modelW) {
                 const current = node.widgets.indexOf(apiKeyW);
@@ -246,7 +323,7 @@ app.registerExtension({
                 apiKeyW.inputEl.autocomplete = "off";
                 apiKeyW.inputEl.spellcheck = false;
             }
-            if (apiBaseW) hideWidget(apiBaseW);
+            if (apiBaseW) showWidget(apiBaseW);
             if (imageInputs.length > 1) {
                 imageInputs.slice(1).forEach(input => {
                     if (!input._hidden) {
@@ -267,10 +344,10 @@ app.registerExtension({
             preserveNodeSize(node, Array.isArray(node.size) ? [...node.size] : null);
         } else if (["RelayVideoGenerator", "RelayGrokVideo"].includes(node.comfyClass)) {
             const apiBaseW = node.widgets?.find(w => w.name === "api_base");
-            if (apiBaseW) hideWidget(apiBaseW);
+            if (apiBaseW) showWidget(apiBaseW);
         } else if (["RelayVideoGenerator", "RelayGrokVideo"].includes(node.comfyClass)) {
             const apiBaseW = node.widgets?.find(w => w.name === "api_base");
-            if (apiBaseW) hideWidget(apiBaseW);
+            if (apiBaseW) showWidget(apiBaseW);
             const taskTypeW = node.widgets?.find(w => w.name === "task_type");
             if (taskTypeW) {
                 taskTypeW.options.values = ["video"];
@@ -298,8 +375,10 @@ app.registerExtension({
             }
             preserveNodeSize(node, Array.isArray(node.size) ? [...node.size] : null);
         }
+        installGrokSiteProfile(node);
         setInterval(() => {
             const preferredSize = Array.isArray(node.size) ? [...node.size] : null;
+            node._applyGrokSiteProfile(preferredSize);
             const plat = getPlatformFromSource(node);
             if (plat !== node._lastPlatform || needsPlatformApply(node, plat)) {
                 node._lastPlatform = plat;
@@ -310,7 +389,7 @@ app.registerExtension({
             if (hasImg !== node._lastHasImage) {
                 node._lastHasImage = hasImg;
                 const ratioW = node.widgets?.find(w => w.name === "ratio");
-                if (ratioW && plat !== "Veo") {
+                if (ratioW && plat !== "Veo" && !isCnGrokNode(node)) {
                     const target = hasImg ? "auto" : "16:9";
                     if (ratioW.options.values.includes(target) && ratioW.value !== target) {
                         ratioW.value = target;

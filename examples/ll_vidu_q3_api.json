@@ -1,0 +1,44 @@
+{
+  "1": {
+    "class_type": "LLViduQ3",
+    "inputs": {
+      "model": "viduq3-mix",
+      "apikey": "",
+      "prompt": "镜头缓慢穿过清晨的森林，阳光穿透树叶，一只小鸟从枝头飞起。",
+      "size": "16:9",
+      "resolution": "720p",
+      "duration": "5",
+      "seed": 0,
+      "audio": "平台默认",
+      "bgm": "关闭",
+      "watermark": false,
+      "poll_interval": 5,
+      "max_wait_time": 1200,
+      "image1": [
+        "3",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "LL-vidu-q3-video"
+    }
+  },
+  "2": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "1",
+        0
+      ],
+      "filename_prefix": "LLAI/vidu_q3",
+      "format": "auto",
+      "codec": "auto"
+    }
+  },
+  "3": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "reference.png"
+    }
+  }
+}

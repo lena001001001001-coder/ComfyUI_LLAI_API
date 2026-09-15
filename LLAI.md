@@ -1,5 +1,7 @@
 # ComfyUI_LLAI_API
 
+新增 [`LL-doubao-seedance2-video`](docs/LL_DOUBAO_SEEDANCE2.md)：支持 Seedance 2.0、2.0 Fast、2.5，固定平台且底部 api_base 显示地址；尺寸随模型适配，支持 5/10 秒和可选首帧 `image1`。
+
 `ComfyUI_LLAI_API` 是一个面向 LLAI 中转站的 ComfyUI 扩展，提供文本、图片、视频、音频、批量处理与辅助工具节点。
 
 当前项目的主品牌是 `LLAI`，默认中转站地址为：
@@ -11,6 +13,8 @@ https://api.llaiapi.host/
 `doc.kuai.host` 只作为接口结构参考，不作为本项目默认运行地址。
 
 ## 主要节点
+
+新增 [`LL-veo-3-1-video`](docs/LL_VEO_3_1.md)：固定调用 `https://cn.llai.xin/`，模型支持 fast、标准版、components；图像端口自动切换首尾帧/三参考图，支持无图文生视频。具体参数与文档差异见使用说明。
 
 | 节点 | 用途 |
 | --- | --- |
@@ -92,6 +96,8 @@ ComfyUI/custom_nodes/ComfyUI_LLAI_API/
 ### 视频
 
 - Grok: `grok-video-3-10s`, `grok-video-3`, `grok-videos`
+
+`LL-Grok Video` 和 `LL-grok-imagine-video` 在节点底部提供 `api_base` 下拉框：第一项 `https://cn.llai.xin/`（新建节点默认），第二项 `https://api.llaiapi.host/`。任务提交和查询使用所选地址，API Key 需对应所选平台；旧 Grok 工作流已保存的地址会保留。
 - Veo: `veo3.1`, `veo3.1-fast`, `veo_3_1-lite`, `veo_3_1-lite-4K`, `veo_3_1-fast-4K`
 
 ### 图片
@@ -156,6 +162,13 @@ node --check .\js\relay_api_settings.js
 - 旧的 `Relay...` 名称属于兼容标识，尽量不要继续扩展新的旧品牌命名
 - 真实 API Key 不要写进仓库文件
 
+新增节点 [`LL-vidu-q3-video`](docs/LL_VIDU_Q3.md)：viduq3-mix、viduq2-pro、viduq3 三款模型、参数联动和最多七个独立 IMAGE 接点。固定使用指定平台的 Vidu 原生接口，节点底部 api_base 显示 https://cn.llai.xin/。默认 viduq3-mix，均需参考图；具体限制见节点文档。
+
 ## License
 
 MIT
+
+
+### LL-kling-video
+
+新增固定平台 Kling 视频节点，支持四类功能、模型参数联动及灰色图像端口。详见 [LL-kling-video 使用说明](docs/LL_KLING.md)。

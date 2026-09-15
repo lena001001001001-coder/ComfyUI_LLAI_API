@@ -10,6 +10,58 @@ DEFAULT_API_BASES = [
     "https://cn.llai.xin",
 ]
 
+GROK_VIDEO_API_BASES = ["https://cn.llai.xin/", "https://api.llaiapi.host/"]
+# Dedicated cn.llai.xin Veo profiles; do not mix with other providers.
+CN_VEO31_API_BASE = "https://cn.llai.xin"
+CN_VEO31_PROFILES = {
+    "veo_3_1-components": {"max_images": 3, "image_mode": "references", "sizes": ["1280x720", "720x1280"], "resolutions": ["720p"], "durations": ["8"]},
+    "veo_3_1-fast": {"max_images": 2, "image_mode": "frames", "sizes": ["1280x720", "720x1280"], "resolutions": ["720p"], "durations": ["8"]},
+    "veo_3_1": {"max_images": 2, "image_mode": "frames", "sizes": ["1280x720", "720x1280"], "resolutions": ["720p"], "durations": ["8"]},
+}
+
+# Seedance choices verified against the cn playground on 2026-09-15.
+CN_SEEDANCE2_API_BASE = "https://cn.llai.xin"
+CN_SEEDANCE2_PROFILES = {
+    "doubao-seedance-2-0-260128": {"sizes": ["1280x720", "720x1280", "960x960"], "durations": ["5", "10"], "max_images": 1},
+    "doubao-seedance-2-0-fast-260128": {"sizes": ["1280x720", "720x1280", "960x960"], "durations": ["5", "10"], "max_images": 1},
+    "doubao-seedance-2-5-260628": {"sizes": ["1280x720", "720x1280", "960x960", "1920x1080", "1080x1920"], "durations": ["5", "10"], "max_images": 1},
+}
+
+# Dedicated Vidu capabilities: cn model endpoints + Vidu docs, checked 2026-09-15.
+CN_VIDU_API_BASE = "https://cn.llai.xin"
+CN_VIDU_PROFILES = {
+    "viduq3-mix": {"image_mode": "references", "max_images": 7, "text_to_video": False, "min_duration": 1, "max_duration": 16, "resolutions": ["720p", "1080p"]},
+    "viduq2-pro": {"image_mode": "references", "max_images": 7, "text_to_video": False, "min_duration": 1, "max_duration": 10, "resolutions": ["720p", "540p", "1080p"]},
+    "viduq3": {"image_mode": "references", "max_images": 7, "text_to_video": False, "min_duration": 3, "max_duration": 16, "resolutions": ["720p", "540p", "1080p"]},
+}
+for _vidu_model, _vidu_profile in CN_VIDU_PROFILES.items():
+    _vidu_profile["durations"] = [str(v) for v in range(_vidu_profile["min_duration"], _vidu_profile["max_duration"] + 1)]
+    _vidu_profile["ratios"] = ["16:9", "9:16", "1:1", "4:3", "3:4"]
+    _vidu_profile["text_ratios"] = ["16:9", "9:16", "1:1"] if _vidu_model.startswith("viduq3") else list(_vidu_profile["ratios"])
+    _vidu_profile["audio_modes"] = ["image2video", "reference2video"] if _vidu_model.startswith("viduq3") else []
+    _vidu_profile["bgm_modes"] = (["reference2video"] if _vidu_model == "viduq2-pro" else [])
+del _vidu_model, _vidu_profile
+
+# LL-wan-video: cn public lab profiles, checked 2026-09-15.
+CN_WAN_VIDEO_API_BASE = "https://cn.llai.xin"
+CN_WAN_IMAGE_UPLOAD = "https://imageproxy.zhongzhuan.chat/api/upload"
+CN_WAN_VIDEO_PROFILES = {
+    "wan3.0-video": {"sizes": ["720P", "1080P", "480P"], "durations": [str(i) for i in range(2, 31)], "ratios": ["16:9", "9:16", "1:1", "4:3", "3:4"], "max_images": 3, "text_to_video": True, "image_modes": ["auto", "firstlast", "reference"], "advanced": True},
+    "happyhorse-1.1-r2v": {"sizes": ["720P", "1080P"], "durations": [str(i) for i in range(3, 16)], "ratios": ["16:9", "9:16", "1:1", "4:3", "3:4", "4:5", "5:4", "9:21", "21:9"], "max_images": 9, "text_to_video": False, "image_modes": ["reference"], "advanced": False},
+    "wan2.6-i2v": {"sizes": ["720P", "1080P", "480P"], "durations": ["5", "10"], "ratios": ["auto"], "max_images": 1, "text_to_video": False, "image_modes": ["auto"], "advanced": False},
+    "happyhorse-1.1-i2v": {"sizes": ["720P", "1080P"], "durations": [str(i) for i in range(3, 16)], "ratios": ["auto"], "max_images": 1, "text_to_video": False, "image_modes": ["auto"], "advanced": False},
+}
+
+CN_GROK_MODELS = ["grok-video-3"]
+CN_GROK_RATIOS = ["16:9", "9:16", "1:1", "3:2", "2:3"]
+CN_GROK_IMAGINE_RATIOS = ["16:9", "9:16", "1:1"]
+CN_GROK_IMAGINE_DURATIONS = [str(value) for value in range(1, 16)]
+
+
+def is_cn_grok_base(base_url):
+    from urllib.parse import urlparse
+    return urlparse(str(base_url or "").strip()).hostname == "cn.llai.xin"
+
 TASK_TYPES = ["image", "video", "sound", "text"]
 
 DEFAULT_MODELS = {
@@ -112,6 +164,21 @@ ALL_API_FORMATS = list(
 )
 
 API_PATHS = {
+    "video_cn_wan": {
+        "create": "/alibailian/api/v1/services/aigc/video-generation/video-synthesis",
+        "query": "/alibailian/api/v1/tasks/{task_id}",
+    },
+    "video_vidu": {
+        "text2video": "/ent/v2/text2video",
+        "image2video": "/ent/v2/img2video",
+        "firstlast": "/ent/v2/start-end2video",
+        "reference2video": "/ent/v2/reference2video",
+        "query": "/ent/v2/tasks/{task_id}/creations",
+    },
+    "video_seedance2": {
+        "create": "/api/v3/contents/generations/tasks",
+        "query": "/api/v3/contents/generations/tasks/{task_id}",
+    },
     "video_v1/video": {
         "grok_create": "/v1/video/create",
         "grok_query": "/v1/video/query?id={task_id}",

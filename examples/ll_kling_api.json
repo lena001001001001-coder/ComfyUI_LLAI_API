@@ -1,0 +1,27 @@
+{
+  "1": {
+    "class_type": "LLKling",
+    "inputs": {
+      "model": "kling-video",
+      "model_version": "kling-v3",
+      "apikey": "",
+      "prompt": "一只鸟从湖面掠过，镜头平稳跟随，晨光柔和。",
+      "size": "16:9",
+      "resolution": "由生成模式决定",
+      "duration": "5",
+      "mode": "pro",
+      "sound": false,
+      "poll_interval": 5,
+      "max_wait_time": 1800
+    }
+  },
+  "2": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": ["1", 0],
+      "filename_prefix": "LLAI/kling",
+      "format": "auto",
+      "codec": "auto"
+    }
+  }
+}

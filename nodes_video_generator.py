@@ -14,7 +14,10 @@ from .utils import tensor2pil
 from .config import (
     DEFAULT_MODELS,
     API_PATHS,
-    get_api_base_list,
+    GROK_VIDEO_API_BASES,
+    CN_GROK_MODELS,
+    CN_GROK_RATIOS,
+    is_cn_grok_base,
     get_config,
     get_current_base_url,
     get_node_api_key,
@@ -165,10 +168,34 @@ class RelayVideoGenerator:
         ratio = "auto" if str(ratio).lower() == "auto" else ratio
         if size not in GROK_SIZES:
             self._err("Unsupported Grok size: " + str(size) + ". Use one of: " + ", ".join(GROK_SIZES))
-        if str(duration) not in GROK_DURATIONS:
+        if not is_cn_grok_base(base_url) and str(duration) not in GROK_DURATIONS:
             self._err("Unsupported Grok duration: " + str(duration) + ". Use one of: " + ", ".join(GROK_DURATIONS))
 
         paths = self._get_paths(api_format)
+        if is_cn_grok_base(base_url) and api_format == "v1/video":
+            if model not in CN_GROK_MODELS:
+                self._err("cn.llai.xin Grok 统一格式请选择 grok-video-3")
+            if ratio not in CN_GROK_RATIOS:
+                self._err("cn.llai.xin 不支持此比例，请选择 " + ", ".join(CN_GROK_RATIOS))
+            # The cn unified contract uses size, with no duration field.
+            payload = {"model": model or "grok-video-3", "prompt": prompt,
+                       "aspect_ratio": ratio or "16:9", "size": size, "images": []}
+            for index, img in enumerate(images):
+                pbar.update_absolute(15 + index * 2)
+                uri = self._image_to_base64_uri(img)
+                if not uri:
+                    self._err("参考图片转换失败")
+                payload["images"].append(uri)
+            pbar.update_absolute(30)
+            resp = requests.post(base_url.rstrip("/") + "/v1/video/create",
+                                 headers=self._headers_auth(api_key), json=payload, timeout=self.timeout)
+            if resp.status_code != 200:
+                self._err("Grok create error: " + str(resp.status_code) + " - " + resp.text[:500])
+            result = self._response_json(resp, "Grok create")
+            task_id = self._cn_task_id(result)
+            if not task_id:
+                self._err("No task ID returned: " + json.dumps(result)[:300])
+            return str(task_id), payload
         payload = {
             "model": model or "grok-video-3-10s",
             "prompt": prompt,
@@ -222,6 +249,17 @@ class RelayVideoGenerator:
 
         print("[RelayAPI] Task: " + task_id)
         return task_id, payload
+
+    @staticmethod
+    def _cn_task_id(raw):
+        if isinstance(raw, str):
+            return raw.strip()
+        if isinstance(raw, dict):
+            for key in ("task_id", "id", "request_id", "taskId"):
+                if isinstance(raw.get(key), (str, int)) and raw[key]:
+                    return str(raw[key])
+            return RelayVideoGenerator._cn_task_id(raw.get("data"))
+        return ""
 
     def _extract_video_url(self, data):
         _is_url = lambda v: isinstance(v, str) and v.startswith("http")
@@ -704,14 +742,13 @@ class RelayGrokVideo(RelayVideoGenerator):
 
     @classmethod
     def INPUT_TYPES(cls):
-        api_base_list = get_api_base_list()
+        api_base_list = GROK_VIDEO_API_BASES
         model_list = cls.MODEL_LIST if cls.MODEL_LIST else [cls.MODEL_DEFAULT]
         return {
             "required": {
                 "task_type": (["video"], {"default": "video"}),
                 "platform": ([cls.PLATFORM], {"default": cls.PLATFORM}),
                 "api_format": ([cls.API_FORMAT], {"default": cls.API_FORMAT}),
-                "api_base": (api_base_list, {"default": api_base_list[0]}),
                 "model": (model_list, {"default": cls.MODEL_DEFAULT}),
                 "apikey": ("STRING", {"default": ""}),
                 "prompt": ("STRING", {"multiline": True}),
@@ -719,6 +756,7 @@ class RelayGrokVideo(RelayVideoGenerator):
                 "size": (GROK_SIZES, {"default": "720P"}),
                 "duration": (GROK_DURATIONS, {"default": "10"}),
                 "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True}),
+                "api_base": (api_base_list, {"default": api_base_list[0]}),
             },
             "optional": {
                 "image1": ("IMAGE",),

@@ -13,7 +13,8 @@ from comfy_api.latest._input_impl.video_types import VideoFromFile  # type: igno
 from comfy_execution.graph_utils import ExecutionBlocker  # type: ignore[reportMissingImports]
 
 from .utils import tensor2pil
-from .config import API_PATHS, DEFAULT_MODELS, get_config, get_current_base_url
+from .config import API_PATHS, DEFAULT_MODELS, get_config, GROK_VIDEO_API_BASES
+from .config import CN_GROK_IMAGINE_RATIOS, CN_GROK_IMAGINE_DURATIONS, is_cn_grok_base
 
 
 GROK_IMAGINE_VIDEO_DURATION = ["6", "10", "15", "30"]
@@ -59,8 +60,9 @@ class RelayGrokImagineVideo:
                 "image1": ("IMAGE", {"forceInput": True}),
                 "image2": ("IMAGE", {"forceInput": True}),
                 "image3": ("IMAGE", {"forceInput": True}),
-                "duration": (GROK_IMAGINE_VIDEO_DURATION, {"default": "10"}),
+                "duration": (list(dict.fromkeys(GROK_IMAGINE_VIDEO_DURATION + CN_GROK_IMAGINE_DURATIONS)), {"default": "10"}),
                 "after_control": (GROK_IMAGINE_VIDEO_AFTER_CONTROL, {"default": "randomize"}),
+                "api_base": (GROK_VIDEO_API_BASES, {"default": GROK_VIDEO_API_BASES[0]}),
             },
         }
 
@@ -180,6 +182,15 @@ class RelayGrokImagineVideo:
         return value
 
     def _submit(self, base_url, api_key, model, prompt, resolution, aspect_ratio, duration, after_control, images):
+        cn_base = is_cn_grok_base(base_url)
+        if cn_base:
+            if str(duration) not in CN_GROK_IMAGINE_DURATIONS:
+                self._err("cn.llai.xin Imagine 时长必须为 1–15 秒")
+            if aspect_ratio not in CN_GROK_IMAGINE_RATIOS:
+                self._err("cn.llai.xin Imagine 比例仅支持 16:9、9:16、1:1")
+            allowed_resolutions = GROK_IMAGINE_VIDEO_RESOLUTIONS + (["1080p"] if model == "grok-1.5-video" else [])
+            if resolution not in allowed_resolutions:
+                self._err("cn.llai.xin Imagine 分辨率仅支持 480p、720p")
         url = base_url.rstrip("/") + "/v1/videos/generations"
         payload = {
             "model": model or "grok-imagine-video",
@@ -188,7 +199,7 @@ class RelayGrokImagineVideo:
             "duration": int(duration),
             "aspect_ratio": str(aspect_ratio or "").strip(),
         }
-        if after_control and after_control != "randomize":
+        if not cn_base and after_control and after_control != "randomize":
             payload["after_control"] = after_control
         if not payload["aspect_ratio"]:
             payload["aspect_ratio"] = "16:9"
@@ -203,7 +214,14 @@ class RelayGrokImagineVideo:
                 ref_images.append({"url": item, "type": "image", "mime_type": "image/png"})
 
         if ref_images:
-            payload["reference_images"] = ref_images
+            if cn_base:
+                refs = [{"url": item["url"]} for item in ref_images]
+                if len(refs) == 1:
+                    payload["image"] = refs[0]
+                else:
+                    payload["reference_images"] = refs
+            else:
+                payload["reference_images"] = ref_images
 
         print("[llaiapi] POST " + url)
         print("[llaiapi] payload=" + json.dumps(payload, ensure_ascii=False)[:800])
@@ -247,11 +265,11 @@ class RelayGrokImagineVideo:
             time.sleep(max(1, int(poll_interval)))
         return "", last_raw
 
-    def generate_grok_imagine_video(self, prompt, model, api_key, resolution, aspect_ratio, duration, image1=None, image2=None, image3=None, after_control="randomize"):
-        base_url = get_current_base_url()
+    def generate_grok_imagine_video(self, prompt, model, api_key, resolution, aspect_ratio, duration, image1=None, image2=None, image3=None, image4=None, image5=None, image6=None, image7=None, after_control="randomize", api_base=GROK_VIDEO_API_BASES[0]):
+        base_url = (api_base or GROK_VIDEO_API_BASES[0]).strip().rstrip("/")
         prompt = self._normalize_prompt(prompt)
         images = []
-        for image in (image1, image2, image3):
+        for image in (image1, image2, image3, image4, image5, image6, image7):
             if image is not None:
                 images.append(self._image_to_media_ref(image))
         api_key = str(api_key or "").strip()

@@ -9,11 +9,42 @@ const LLAI_BASE_OPTIONS = [
 ];
 
 const EXCLUDED_CLASSES = new Set([
+    "LLDoubaoSeedance2",
+    "LLQuerenGrok",
+    "LLVeo31",
+    "LLViduQ3",
     "LLVolcengineSeedream",
+    "RelayVideoGenerator",
+    "RelayGrokVideo",
+    "RelayGrokImagineVideo",
 ]);
+
+const GROK_CLASSES = new Set(["RelayVideoGenerator", "RelayGrokVideo", "RelayGrokImagineVideo"]);
+const GROK_BASES = ["https://cn.llai.xin/", "https://api.llaiapi.host/"];
 
 app.registerExtension({
     name: "LLAI.ApiBaseSelector",
+
+    beforeRegisterNodeDef(nodeType, nodeData) {
+        if (!GROK_CLASSES.has(nodeData.name)) return;
+        const configure = nodeType.prototype.configure;
+        nodeType.prototype.configure = function (info) {
+            if (Array.isArray(info.widgets_values)) {
+                const values = [...info.widgets_values];
+                // Older Grok workflows stored the hidden address before model.
+                if (nodeData.name !== "RelayGrokImagineVideo" && /^https?:\/\//.test(values[3])) {
+                    values.push(values.splice(3, 1)[0]);
+                }
+                const last = values.length - 1;
+                if (typeof values[last] === "string" && /^https?:\/\//.test(values[last])) {
+                    const base = values[last].replace(/\/+$/, "") + "/";
+                    values[last] = GROK_BASES.includes(base) ? base : GROK_BASES[0];
+                }
+                info = { ...info, widgets_values: values };
+            }
+            return configure.apply(this, [info, ...Array.from(arguments).slice(1)]);
+        };
+    },
 
     async nodeCreated(node) {
         if (EXCLUDED_CLASSES.has(node.comfyClass)) return;

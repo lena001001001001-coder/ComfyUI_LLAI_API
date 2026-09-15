@@ -10,7 +10,15 @@ https://api.llaiapi.host/
 
 `doc.kuai.host` 只作为接口结构参考，不作为本项目默认运行地址。
 
+`LL-Grok Video` 和 `LL-grok-imagine-video` 底部的 `api_base` 下拉框仅提供两个地址，依次为 `https://cn.llai.xin/`（新建节点默认）和 `https://api.llaiapi.host/`。提交与查询任务均使用选中的地址，请填写对应平台的 API Key。旧 Grok 工作流已保存的地址会保留，可手动切换。
+
 ## 主要节点
+
+新增 [`LL-vidu-q3-video`](docs/LL_VIDU_Q3.md)：固定平台，底部 api_base 显示 https://cn.llai.xin/，仅支持 viduq3-mix、viduq2-pro、viduq3 三款模型，按模型联动时长、分辨率及独立图像接点（最多七张）。默认 viduq3-mix，需连接 1～7 张参考图。附 [API 工作流示例](examples/ll_vidu_q3_api.json)。
+
+新增 [`LL-doubao-seedance2-video`](docs/LL_DOUBAO_SEEDANCE2.md)：固定平台（底部 api_base 显示地址），支持 Seedance 2.0、2.0 Fast、2.5，按模型联动尺寸，提供 5/10 秒选择。可选 `image1` 首帧接点，未连接时自动文生视频。
+
+新增 [`LL-veo-3-1-video`](docs/LL_VEO_3_1.md)：固定调用 `https://cn.llai.xin/`，支持 `veo_3_1-fast`、`veo_3_1`、`veo_3_1-components`。无图自动文生视频，有图自动图生视频，按模型适配首尾帧或最多三张参考图；已确认参数为横/竖屏 720p、8 秒。
 
 | 节点 | 用途 |
 | --- | --- |
@@ -170,3 +178,8 @@ node --check .\js\relay_api_settings.js
 ## License
 
 MIT
+
+
+### LL-kling-video
+
+新增固定平台 Kling 视频节点，支持四类功能、模型参数联动及灰色图像端口。详见 [LL-kling-video 使用说明](docs/LL_KLING.md)。
