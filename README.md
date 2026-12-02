@@ -25,6 +25,9 @@ https://api.llaiapi.host/
 | LLAI API Settings | 统一配置任务类型、平台、api_format、base、模型和 API Key |
 | LLAI Text Generator | 文本生成、多模态理解 |
 | LLAI Image Generator | 文生图、图像编辑 |
+| [LL Play GIF](docs/LL_PLAY_GIF.md) | GIF动图播放器，接收图像帧批次或GIF文件路径，支持播放/暂停、逐帧、进度和下载 |
+| [LL Save Media](docs/LL_SAVE_MEDIA.md) | 连接2.6的media，自动保存和预览PNG/GIF/SVG，切换模式无需换线，GIF带播放控件 |
+| [LL GPT Image 2.6](docs/LL_GPT_IMAGE_26.md) | 固定cn.llai.xin，四款2.6模型，原图/GIF/SVG三模式，按平台规则适配比例尺寸，自动保存原文件 |
 | LL GPT Image 2.5 Generator | 固定调用 `https://cn.llai.xin/`，支持 `gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst-c`、`gpt-image-2.5-flare-c`，以及文生图和图生图 |
 | LL-doubao-seedream-4.5-文生图 | Doubao Seedream 4.5 文生图，支持 2K、4K 和官方像素范围内的常用尺寸 |
 | LL-doubao-seedream-4.5 | Doubao Seedream 4.5 文生图与图生图合并节点；不连接参考图时文生图，连接参考图时图生图，最多支持 14 张参考图 |

@@ -1,0 +1,220 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LLGPTImage26Generator",
+      "pos": [
+        100,
+        100
+      ],
+      "size": [
+        420,
+        820
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image1",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image2",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image3",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image4",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image5",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image6",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image7",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image8",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image9",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image10",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image11",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image12",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image13",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image14",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image15",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image16",
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "response",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "image_url",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "file_path",
+          "type": "STRING",
+          "links": [
+            1
+          ]
+        },
+        {
+          "name": "svg_text",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "svg",
+          "type": "SVG",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LLGPTImage26Generator"
+      },
+      "widgets_values": [
+        "gpt-image-2.6-sunburst",
+        "",
+        "一只橘猫坐在窗边，柔和光线，精细插画",
+        "GIF",
+        "1:1",
+        "1K",
+        "medium",
+        "平台默认",
+        false,
+        9,
+        200,
+        "gpt-6-luna",
+        "low",
+        0,
+        "randomize",
+        1800
+      ],
+      "title": "LL GPT Image 2.6"
+    },
+    {
+      "id": 2,
+      "type": "LLPlayGIF",
+      "pos": [
+        600,
+        100
+      ],
+      "size": [
+        400,
+        480
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "file_path",
+          "type": "STRING",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "file_path",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LLPlayGIF"
+      },
+      "widgets_values": [
+        200,
+        true
+      ],
+      "title": "LL Play GIF"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      3,
+      2,
+      1,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {},
+  "version": 0.4
+}

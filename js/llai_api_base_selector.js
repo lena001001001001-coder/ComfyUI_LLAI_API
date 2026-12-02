@@ -9,6 +9,7 @@ const LLAI_BASE_OPTIONS = [
 ];
 
 const EXCLUDED_CLASSES = new Set([
+    "LLGPTImage26Generator",
     "LLDoubaoSeedance2",
     "LLQuerenGrok",
     "LLVeo31",

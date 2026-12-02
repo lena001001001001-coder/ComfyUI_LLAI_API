@@ -503,6 +503,8 @@ class RelayLLMTextBatch(RelayLLMText):
 
     API_BASE = "https://cn.llai.xin"
     API_BASES = [API_BASE, "https://api.llaiapi.host"]
+    DEFAULT_PLATFORM = "OpenAI"
+    DEFAULT_MODEL = "gpt-6-astra"
     PLATFORM_CONFIG = {
         "GeminiText": {
             "api_format": "v1beta/models",
@@ -514,7 +516,7 @@ class RelayLLMTextBatch(RelayLLMText):
         },
         "OpenAI": {
             "api_format": "v1/chat/completions",
-            "models": ["gpt-5.6-sol", "gpt-5.6-luna-2026-07-09", "gpt-5-pro", "gpt-4o-mini"],
+            "models": ["gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-luna-2026-07-09", "gpt-5-pro", "gpt-4o-mini"],
         },
         "Anthropic": {
             "api_format": "v1/chat/completions",
@@ -555,7 +557,7 @@ class RelayLLMTextBatch(RelayLLMText):
         schema["required"].pop("prompt", None)
         schema["required"]["platform"] = (
             list(cls.PLATFORM_CONFIG),
-            {"default": cls.PLATFORM},
+            {"default": cls.DEFAULT_PLATFORM},
         )
         schema["required"]["api_format"] = (
             list(dict.fromkeys(config["api_format"] for config in cls.PLATFORM_CONFIG.values())),
@@ -565,6 +567,10 @@ class RelayLLMTextBatch(RelayLLMText):
             "default": cls.API_BASE,
             "tooltip": "选择 LLAI API 中转地址",
         })
+        schema["required"]["model"] = (
+            cls.MODEL_LIST,
+            {"default": cls.DEFAULT_MODEL},
+        )
         # Keep the template as an explicit multiline widget for batch prompts.
         # Use a placeholder so the hint is not submitted as prompt content.
         schema["required"]["prompt_template"] = ("STRING", {

@@ -62,6 +62,17 @@ def is_cn_grok_base(base_url):
     from urllib.parse import urlparse
     return urlparse(str(base_url or "").strip()).hostname == "cn.llai.xin"
 
+# GPT Image 2.6: cn.llai.xin dedicated node, verified 2026-11-14.
+CN_GPT_IMAGE26_API_BASE = "https://cn.llai.xin"
+CN_GPT_IMAGE26_MODELS = [
+    "gpt-image-2.6-sunburst", "gpt-image-2.6-sunburst-c",
+    "gpt-image-2.6-flare", "gpt-image-2.6-flare-c",
+]
+CN_GPT_IMAGE26_RATIOS = ["auto", "1:1", "2:3", "3:2", "4:3", "3:4", "4:5", "5:4", "9:16", "16:9", "9:21", "21:9", "1:3", "3:1"]
+CN_GPT_IMAGE26_SIZES = ["auto", "1K", "2K", "4K"]
+CN_GPT_IMAGE26_QUALITIES = ["low", "medium", "high", "xhigh", "max", "auto"]
+
+
 TASK_TYPES = ["image", "video", "sound", "text"]
 
 DEFAULT_MODELS = {

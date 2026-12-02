@@ -18,6 +18,9 @@ from .nodes_ll_vidu_q3 import LLViduQ3
 from .nodes_ll_queren_grok import LLQuerenGrok
 from .nodes_ll_doubao_seedance2 import LLDoubaoSeedance2
 from .nodes_ll_wan_video import LLWanVideo
+from .nodes_ll_gpt_image26 import LLGPTImage26Generator
+from .nodes_ll_play_gif import LLPlayGIF
+from .nodes_ll_save_media import LLSaveMedia
 from .nodes.GPTImage import GPTImage2CFullSize
 from .nodes.Doubao import (
     LLDoubaoSeedream40,
@@ -79,6 +82,9 @@ NODE_CLASS_MAPPINGS = {
     "LLQuerenGrok": LLQuerenGrok,
     "GPTImage2CFullSize": GPTImage2CFullSize,
     "LLGPTImage25Generator": LLGPTImage25Generator,
+    "LLGPTImage26Generator": LLGPTImage26Generator,
+    "LLPlayGIF": LLPlayGIF,
+    "LLSaveMedia": LLSaveMedia,
     "LLDoubaoSeedream40": LLDoubaoSeedream40,
     "LLDoubaoSeedream45": LLDoubaoSeedream45,
     "LLDoubaoSeedream50Pro": LLDoubaoSeedream50Pro,
@@ -108,6 +114,9 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "LLQuerenGrok": "LL-q-grok-video",
     "GPTImage2CFullSize": "LL-gpt-image-2-c低价",
     "LLGPTImage25Generator": "LL GPT Image 2.5 Generator",
+    "LLGPTImage26Generator": "LL GPT Image 2.6",
+    "LLPlayGIF": "LL Play GIF",
+    "LLSaveMedia": "LL Save Media",
     "LLDoubaoSeedream40": "LL-doubao-seedream-4.0",
     "LLDoubaoSeedream45": "LL-doubao-seedream-4.5",
     "LLDoubaoSeedream50Pro": "LL-doubao-seedream-5.0pro",

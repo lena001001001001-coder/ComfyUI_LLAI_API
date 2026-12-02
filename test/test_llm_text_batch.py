@@ -63,6 +63,7 @@ def test_llm_text_batch_offers_separate_model_platforms():
         "DeepSeek",
         "豆包",
     ]
+    assert input_types["required"]["platform"][1]["default"] == "OpenAI"
     assert input_types["required"]["api_format"][0] == [
         "v1beta/models",
         "v1/chat/completions",
@@ -73,6 +74,7 @@ def test_llm_text_batch_offers_separate_model_platforms():
         "gemini-3.6-flash",
         "grok-4.5",
         "grok-4-1-fast-reasoning",
+        "gpt-6-astra",
         "gpt-5.6-sol",
         "gpt-5.6-luna-2026-07-09",
         "gpt-5-pro",
@@ -93,7 +95,7 @@ def test_llm_text_batch_offers_separate_model_platforms():
         "doubao-seed-1-8-251228",
         "doubao-seed-1-6-vision-250815",
     ]
-    assert model_input[1]["default"] == "gemini-3-flash-preview"
+    assert model_input[1]["default"] == "gpt-6-astra"
     assert input_types["required"]["api_base"] == (
         ["https://cn.llai.xin", "https://api.llaiapi.host"],
         {

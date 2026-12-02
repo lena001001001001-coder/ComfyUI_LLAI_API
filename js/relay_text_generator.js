@@ -19,7 +19,7 @@ const BATCH_TEXT_PLATFORMS = {
     },
     OpenAI: {
         apiFormat: "v1/chat/completions",
-        models: ["gpt-5.6-sol", "gpt-5.6-luna-2026-07-09", "gpt-5-pro", "gpt-4o-mini"],
+        models: ["gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-luna-2026-07-09", "gpt-5-pro", "gpt-4o-mini"],
         hiddenModels: ["gpt-5-pro"],
         supportsImages: true,
         supportsVideo: false,
@@ -69,6 +69,7 @@ const BATCH_TEXT_PLATFORMS = {
 };
 
 const HIDDEN_BATCH_PLATFORMS = new Set(["xAI", "Anthropic", "智谱", "通义千问"]);
+const DEFAULT_BATCH_PLATFORM = "OpenAI";
 
 const BATCH_MODEL_DISPLAY_NAMES = {
     "gpt-5.6-luna-2026-07-09": "gpt-5.6-luna",
@@ -194,7 +195,7 @@ app.registerExtension({
             const applyBatchPlatform = (platform) => {
                 const selectedPlatform = BATCH_TEXT_PLATFORMS[platform] && !HIDDEN_BATCH_PLATFORMS.has(platform)
                     ? platform
-                    : "GeminiText";
+                    : DEFAULT_BATCH_PLATFORM;
                 const config = BATCH_TEXT_PLATFORMS[selectedPlatform];
                 const visibleModels = config.models.filter(
                     model => !config.hiddenModels?.includes(model)
@@ -241,7 +242,7 @@ app.registerExtension({
                     const actualValue = actualModelName(value);
                     this._llaiActualValue = actualValue;
                     if (originalModelCallback) originalModelCallback.call(this, actualValue);
-                    const config = BATCH_TEXT_PLATFORMS[platformW?.value || "GeminiText"];
+                    const config = BATCH_TEXT_PLATFORMS[platformW?.value || DEFAULT_BATCH_PLATFORM];
                     if (config) applyInputCapabilities(config, actualValue);
                     app.graph.setDirtyCanvas(true);
                 };

@@ -1,0 +1,25 @@
+{
+  "1": {
+    "class_type": "LLGPTImage26Generator",
+    "inputs": {
+      "model": "gpt-image-2.6-sunburst",
+      "apikey": "",
+      "prompt": "一只橘猫坐在窗边，柔和光线，精细插画",
+      "generation_mode": "原图",
+      "ratio": "1:1",
+      "size": "2K",
+      "quality": "medium",
+      "complexity": "平台默认",
+      "transparent": false,
+      "frame_count": 9,
+      "frame_duration_ms": 200,
+      "svg_model": "gpt-6-luna",
+      "svg_reasoning": "low",
+      "seed": 0,
+      "timeout": 1800
+    },
+    "_meta": {
+      "title": "LL GPT Image 2.6"
+    }
+  }
+}

@@ -41,3 +41,7 @@ relay_config.json
 *.log
 *.tmp
 *.temp
+
+# Local browser verification artifacts
+/.playwright-cli/
+/output/playwright/
