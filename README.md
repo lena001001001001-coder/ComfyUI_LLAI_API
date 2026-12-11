@@ -29,6 +29,8 @@ https://api.llaiapi.host/
 | [LL Save Media](docs/LL_SAVE_MEDIA.md) | 连接2.6的media，自动保存和预览PNG/GIF/SVG，切换模式无需换线，GIF带播放控件 |
 | [LL GPT Image 2.6](docs/LL_GPT_IMAGE_26.md) | 固定cn.llai.xin，四款2.6模型，原图/GIF/SVG三模式，按平台规则适配比例尺寸，自动保存原文件 |
 | LL GPT Image 2.5 Generator | 固定调用 `https://cn.llai.xin/`，支持 `gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst-c`、`gpt-image-2.5-flare-c`，以及文生图和图生图 |
+| LL-Banana-image | 固定调用 `https://cn.llai.xin/`，平台 7 款香蕉模型（Nano Banana 2.1 / 2 / 2 Lite / Pro / 旧版）；切换模型时自动匹配该模型支持的画幅与 1K/2K/4K 分辨率 |
+| LL-gemini-nano-banana-3 | 固定调用 `gemini-nano-banana-3`，功能模式以两行三列单选按钮展示，支持生图、图像分层、抠图、联网生成、图像放大；已移除SVG图层和遮罩编辑 |
 | LL-doubao-seedream-4.5-文生图 | Doubao Seedream 4.5 文生图，支持 2K、4K 和官方像素范围内的常用尺寸 |
 | LL-doubao-seedream-4.5 | Doubao Seedream 4.5 文生图与图生图合并节点；不连接参考图时文生图，连接参考图时图生图，最多支持 14 张参考图 |
 | LL-doubao-seedream-4.0-文生图 | Doubao Seedream 4.0 文生图，节点提供 1K、2K、4K 档位，宽高比按官方要求写入提示词 |
@@ -72,6 +74,8 @@ ComfyUI/custom_nodes/ComfyUI_LLAI_API/
 ```
 
 用户可以在设置节点里添加自定义 base。API Key 会按节点保存，不要把真实 key 提交到仓库。
+
+本插件所有密钥输入栏统一显示前 6 位明文，其余字符逐个替换为 `*`，总长度与原密钥一致（不超过 6 位时全部显示）。画布和编辑框均使用此规则，支持粘贴、更换和清空密钥，加载已有工作流后自动应用。遮罩仅用于界面显示，执行请求和工作流保存仍使用真实密钥。
 
 ## 支持的 API 形式
 
@@ -117,8 +121,8 @@ ComfyUI/custom_nodes/ComfyUI_LLAI_API/
 
 ### 图片
 
-- banana-pro: `nano-banana-pro`
-- banana-2: `gemini-3.1-flash-image-preview`
+- banana-pro（Nano Banana Pro 线路）: `gemini-3-pro-image`, `gemini-3-pro-image-preview`
+- banana-2（Nano Banana 2 线路）: `gemini-nano-banana-2.1`, `gemini-3.1-flash-image`, `gemini-3.1-flash-image-preview`, `gemini-3.1-flash-lite-image`, `gemini-2.5-flash-image`
 - gpt-image2: `gpt-image-2`
 - Doubao: `doubao-seedream-4-5-251128`
 - Doubao Seedream 4.0: `doubao-seedream-4-0-250828`

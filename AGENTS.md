@@ -196,8 +196,10 @@ POST /v1/chat/completions
 
 Platform behavior:
 
-- `banana-pro`: Gemini/Nano Banana Pro style generation, commonly `gemini-3-pro-image-preview` or `nano-banana-pro`.
-- `banana-2`: Gemini 3.1 Flash image generation, commonly `gemini-3.1-flash-image-preview`.
+- `banana-pro`: Nano Banana Pro route, `gemini-3-pro-image` / `gemini-3-pro-image-preview`.
+- `banana-2`: Nano Banana 2 / 2.1 / 2 Lite / legacy route. Per-model aspect ratios and
+  resolutions live in `BANANA_MODEL_PROFILES` in `nodes_image_generator.py` (mirrored in
+  `js/relay_image_generator.js`); update both together when the platform adds a model.
 - `gpt-image2`: OpenAI Images-compatible generation/editing, commonly `gpt-image-2`; supports multi-image editing and strict size/ratio handling.
 - `GrokImage`: uses OpenAI Images-compatible `/v1/images/generations` and `/v1/images/edits`.
 

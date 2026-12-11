@@ -102,10 +102,15 @@ ComfyUI/custom_nodes/ComfyUI_LLAI_API/
 
 ### 图片
 
-- banana-pro: `nano-banana-pro`
-- banana-2: `gemini-3.1-flash-image-preview`
+- banana-pro（Nano Banana Pro 线路）: `gemini-3-pro-image`、`gemini-3-pro-image-preview`
+- banana-2（Nano Banana 2 线路）: `gemini-nano-banana-2.1`、`gemini-3.1-flash-image`、`gemini-3.1-flash-image-preview`、`gemini-3.1-flash-lite-image`、`gemini-2.5-flash-image`
+- banana-3 专用节点: `gemini-nano-banana-3`
 - gpt-image2: `gpt-image-2`
 - GPT Image 2.5 专用节点：`gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst-c`、`gpt-image-2.5-flare-c`
+
+`LL-Banana-image` 固定调用 `https://cn.llai.xin/`：节点上不显示 task_type、platform、api_format、api_base 这四行，执行时一律按 `image` + `v1beta/models` + `cn.llai.xin` 提交，旧工作流里保存的其它地址也会被纠正；模型下拉覆盖上面 7 款香蕉模型，切换模型自动匹配各自的画幅与 1K/2K/4K 分辨率（Lite 与旧版只出 1K，Pro 不支持 1:4/4:1/1:8/8:1）。
+
+`LL-gemini-nano-banana-3` 固定调用 `https://cn.llai.xin/` 的 `gemini-nano-banana-3`，功能模式以两行三列单选按钮直接展示，选中项高亮，保留原有参数联动及工作流保存格式；面板提供生图、图像分层、抠图、联网生成和图像放大五种模式；分辨率支持 1K/2K/4K/8K 和符合官方限制的自定义像素尺寸（图像放大为 2K/4K/8K），思维档位为 `minimal`、`medium`、`high`。透明PNG按钮已移除，旧工作流中的该模式在界面加载时映射到抠图；原有透明输出能力保留。提示词框设置最低高度，避免生图模式额外参数行挤占编辑空间，并保留随节点拉伸的能力。`search_type` 行始终隐藏，保留其原值、工作流字段及联网请求行为。特殊模式会自动收敛背景、输出格式、联网开关、搜索类型和不适用的画幅/尺寸控件。SVG 图层和遮罩编辑功能已移除，不再提供 `mask` 输入或发送对应请求。为避免旧工作流输出连线错位，保留原输出端口顺序，`svg_path`、`svg_text`、`svg` 和 `media` 仅作为兼容空输出。界面加载旧SVG图层或遮罩编辑模式时回落到生图；绕过界面提交这两种已移除模式会提示重新选择。其他节点的 SVG 功能不受影响。
 
 `LL GPT Image 2.5 Generator` 固定调用 `https://cn.llai.xin/`，不显示 API 地址下拉框；支持文生图和连接参考图后的图生图，并按 GPT Image 2.5 文档提供比例、1K/2K/4K 分辨率和质量选项。普通模型支持 `low`、`medium`、`high`、`xhigh`、`max`、`auto`；两个 `-c` 模型支持 `low`、`medium`、`high`、`auto`。
 

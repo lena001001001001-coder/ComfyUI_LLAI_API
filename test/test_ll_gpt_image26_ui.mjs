@@ -55,7 +55,6 @@ assert.equal(widget("frame_count").hidden, true);
 assert.equal(widget("svg_model").hidden, true);
 assert.equal(widget("transparent").hidden, false);
 assert.equal(widget("complexity").hidden, true);
-assert.equal(widget("apikey").inputEl.type, "password");
 assert.deepEqual(Array.from(widget("api_base").options.values), ["https://cn.llai.xin/"]);
 assert.equal(widget("api_base").serialize, false);
 for (const model of ["gpt-image-2.6-sunburst", "gpt-image-2.6-sunburst-c", "gpt-image-2.6-flare", "gpt-image-2.6-flare-c"]) {

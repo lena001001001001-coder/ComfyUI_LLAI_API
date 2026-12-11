@@ -1,6 +1,7 @@
 from .nodes_api_settings import RelayAPISettings
 from .nodes_video_generator import RelayGrokVideo, RelayVideoGenerator
 from .nodes_image_generator import (
+    LLGeminiNanoBanana3,
     RelayBanana2ImageGenerator,
     RelayGPTImage2Generator,
     LLGPTImage2TransparentGenerator,
@@ -74,6 +75,7 @@ NODE_CLASS_MAPPINGS = {
     "RelayGPTImage2Generator": RelayGPTImage2Generator,
     "LLGPTImage2TransparentGenerator": LLGPTImage2TransparentGenerator,
     "RelayBanana2ImageGenerator": RelayBanana2ImageGenerator,
+    "LLGeminiNanoBanana3": LLGeminiNanoBanana3,
     "RelayAPINotice": RelayAPINotice,
     "RelaySunoDirectPlayer": RelaySunoDirectPlayer,
     "RelayLLMText": RelayLLMText,
@@ -106,6 +108,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "RelayGPTImage2Generator": "LL-GPT-Image2 Generator",
     "LLGPTImage2TransparentGenerator": "image2-transparent",
     "RelayBanana2ImageGenerator": "LL-Banana-image",
+    "LLGeminiNanoBanana3": "LL-gemini-nano-banana-3",
     "RelayAPINotice": "LL-API Notice",
     "RelaySunoDirectPlayer": "LL-Suno Direct Player",
     "RelayLLMText": "LL-LLM Text",

@@ -78,6 +78,26 @@ class SaveMediaTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         M.LLSaveMedia().save(media)
 
+    def test_svg_saved_with_illustrator_xlink_compatibility(self):
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24">'
+            '<defs><g id="shape"><rect width="32" height="24" fill="red"/></g></defs>'
+            '<use href="#shape"/></svg>'
+        ).encode()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output, preview = root / "output", root / "temp"
+            output.mkdir()
+            source = root / "linked.svg"
+            source.write_bytes(svg)
+            with patch.object(paths, "get_output_directory", return_value=str(output)), \
+                 patch.object(paths, "get_temp_directory", return_value=str(preview)):
+                saved = M.LLSaveMedia().save({"file_path": str(source)})
+            fixed = Path(saved["result"][1]).read_text("utf-8")
+            self.assertIn('xmlns:xlink="http://www.w3.org/1999/xlink"', fixed)
+            self.assertIn('xlink:href="#shape"', fixed)
+            self.assertNotIn('<use href=', fixed)
+
     def test_registration_and_example_connection(self):
         tree = ast.parse((ROOT / "__init__.py").read_text("utf-8-sig"))
         assignments = {n.targets[0].id: n.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}

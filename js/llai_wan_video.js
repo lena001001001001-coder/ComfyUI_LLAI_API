@@ -80,8 +80,6 @@ export function applyWanProfile(node, profiles) {
             : mode?.value === "firstlast" ? `${input.name}（${number === 1 ? "首帧" : "尾帧"}）`
             : profile.max_images === 1 ? `${input.name}（首帧，必填）` : input.name;
     }
-    const key = widget("apikey");
-    if (key?.inputEl) key.inputEl.type = "password";
     node.setDirtyCanvas?.(true, true);
 }
 

@@ -46,11 +46,6 @@ export function applyImage26Mode(node) {
             delete input.color_off;
         }
     }
-    const key = widget("apikey");
-    if (key?.inputEl) {
-        key.inputEl.type = "password";
-        key.inputEl.autocomplete = "off";
-    }
     const base = widget("api_base");
     if (base) {
         base.value = "https://cn.llai.xin/";

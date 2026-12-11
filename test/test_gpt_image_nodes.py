@@ -457,10 +457,29 @@ def test_banana2_generator_exposes_banana_pro_platform_and_model():
 
     assert image_nodes.RelayBanana2ImageGenerator.PLATFORM_LIST == ["banana-2", "banana-pro"]
     assert inputs["required"]["platform"][0] == ["banana-2", "banana-pro"]
-    assert inputs["required"]["model"][0] == ["gemini-3.1-flash-image-preview", "gemini-3-pro-image-preview"]
+    assert inputs["required"]["model"][0] == image_nodes.BANANA_MODEL_IDS
+    # 新节点默认选中 Nano Banana 2.1
+    assert inputs["required"]["model"][1]["default"] == "gemini-nano-banana-2.1"
+    # 平台实际支持的香蕉模型都要在列表里，包括较新的 2.1 与 Lite
+    for model_id in (
+        "gemini-nano-banana-2.1",
+        "gemini-3.1-flash-image",
+        "gemini-3.1-flash-image-preview",
+        "gemini-3.1-flash-lite-image",
+        "gemini-3-pro-image",
+        "gemini-3-pro-image-preview",
+        "gemini-2.5-flash-image",
+    ):
+        assert model_id in inputs["required"]["model"][0]
     assert image_nodes.IMAGE_RATIOS_BY_PLATFORM["banana-pro"] == image_nodes.BANANA_PRO_RATIOS
     assert "4:5" in inputs["required"]["ratio"][0]
     assert "5:4" in inputs["required"]["ratio"][0]
+    # 上游只接受 14 种画幅，9:21 会直接 400
+    assert "9:21" not in inputs["required"]["ratio"][0]
+    assert inputs["required"]["size"][0] == ["1K", "2K", "4K"]
+    # api_base 锁定 cn.llai.xin，只给一个选项
+    assert inputs["required"]["api_base"][0] == ["https://cn.llai.xin"]
+    assert inputs["required"]["api_base"][1]["default"] == "https://cn.llai.xin"
 
     info = image_nodes.RelayBanana2ImageGenerator()._build_info(
         "https://api.llaiapi.host",
@@ -472,9 +491,248 @@ def test_banana2_generator_exposes_banana_pro_platform_and_model():
     )
     payload = json.loads(info)
 
+    # 旧工作流里存的其它 base 也要被纠正到 cn.llai.xin
+    assert payload["api_base"] == "https://cn.llai.xin"
     assert payload["platform"] == "banana-pro"
     assert payload["api_format"] == "v1beta/models"
     assert payload["model"] == "gemini-3-pro-image-preview"
+
+
+def test_banana_model_params_are_limited_per_model():
+    pytest.importorskip("comfy")
+    pytest.importorskip("comfy_execution")
+
+    repo_parent = Path(__file__).resolve().parent.parent.parent
+    if str(repo_parent) not in sys.path:
+        sys.path.insert(0, str(repo_parent))
+
+    from ComfyUI_LLAI_API import nodes_image_generator as image_nodes
+
+    node = image_nodes.RelayBanana2ImageGenerator()
+
+    # Lite 只出 1K，但保留极端画幅
+    ratio, size, profile = node._resolve_model_params(
+        "banana-2", "gemini-3.1-flash-lite-image", "1:8", "4K"
+    )
+    assert profile["label"] == "Nano Banana 2 Lite"
+    assert (ratio, size) == ("1:8", "1K")
+
+    # Pro 有 4K，但没有 1:4/4:1/1:8/8:1
+    ratio, size, profile = node._resolve_model_params(
+        "banana-pro", "gemini-3-pro-image", "1:8", "4K"
+    )
+    assert (ratio, size) == ("1:1", "4K")
+
+    # 2.1 支持 21:9 + 2K
+    ratio, size, _ = node._resolve_model_params("banana-2", "gemini-nano-banana-2.1", "21:9", "2K")
+    assert (ratio, size) == ("21:9", "2K")
+
+    # 上游不支持的 9:21 必须被收敛掉
+    ratio, size, _ = node._resolve_model_params(
+        "banana-2", "gemini-3.1-flash-image-preview", "9:21", "4K"
+    )
+    assert (ratio, size) == ("1:1", "4K")
+
+    # 未登记的模型仍按平台原有逻辑处理
+    ratio, size, profile = node._resolve_model_params("banana-2", "some-custom-model", "1:4", "2K")
+    assert profile is None
+    assert size == "2K"
+
+
+def test_nano_banana3_generator_exposes_model_specific_controls():
+    pytest.importorskip("comfy")
+    pytest.importorskip("comfy_execution")
+
+    repo_parent = Path(__file__).resolve().parent.parent.parent
+    if str(repo_parent) not in sys.path:
+        sys.path.insert(0, str(repo_parent))
+
+    from ComfyUI_LLAI_API import (
+        NODE_CLASS_MAPPINGS,
+        NODE_DISPLAY_NAME_MAPPINGS,
+    )
+    from ComfyUI_LLAI_API import nodes_image_generator as image_nodes
+
+    node_class = NODE_CLASS_MAPPINGS["LLGeminiNanoBanana3"]
+    inputs = node_class.INPUT_TYPES()
+
+    assert node_class is image_nodes.LLGeminiNanoBanana3
+    assert NODE_DISPLAY_NAME_MAPPINGS["LLGeminiNanoBanana3"] == "LL-gemini-nano-banana-3"
+    assert image_nodes.NANO_BANANA3_MODEL == "gemini-nano-banana-3"
+    assert inputs["required"]["size"][0] == ["1K", "2K", "4K", "8K", "自定义尺寸"]
+    assert inputs["required"]["thinking_level"][0] == ["minimal", "medium", "high"]
+    assert node_class.RETURN_TYPES == ("IMAGE", "STRING", "STRING", "STRING", "STRING", "SVG", "LLAI_MEDIA")
+    assert node_class.RETURN_NAMES == ("image", "response", "image_url", "svg_path", "svg_text", "svg", "media")
+    assert inputs["required"]["feature_mode"][0] == [
+        "生图", "图像分层", "抠图", "联网生成", "图像放大",
+    ]
+    assert inputs["required"]["feature_mode"][1]["default"] == "生图"
+    assert inputs["required"]["ratio"][0] == [
+        "auto", "1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2",
+        "4:5", "5:4", "21:9", "1:4", "4:1", "1:8", "8:1",
+    ]
+    assert "feature_mode" in inputs["required"]
+    assert "seed" not in inputs["required"]
+    assert inputs["required"]["search_type"][0] == ["网页搜索", "图片搜索", "网页+图片"]
+    assert "mask" not in inputs["optional"]
+    assert len([name for name in inputs["optional"] if name.startswith("image")]) == 14
+
+
+def test_nano_banana3_payload_normalizes_feature_modes():
+    pytest.importorskip("comfy")
+    pytest.importorskip("comfy_execution")
+
+    repo_parent = Path(__file__).resolve().parent.parent.parent
+    if str(repo_parent) not in sys.path:
+        sys.path.insert(0, str(repo_parent))
+
+    from ComfyUI_LLAI_API import nodes_image_generator as image_nodes
+
+    node = image_nodes.LLGeminiNanoBanana3()
+    monkey_image = _make_image_tensor()
+
+    transparent = node._normalize_nano_banana3_options(
+        "transparent_png", "16:9", "8K", "high", "auto", "auto", "base64", False, 30, []
+    )
+    payload = node._nano_banana3_payload(
+        "draw glass", transparent["ratio"], transparent["size"], [],
+        transparent["feature_mode"], transparent["thinking_level"],
+        transparent["background"], transparent["output_format"],
+        transparent["response_format"], transparent["use_search"],
+    )
+    image_config = payload["generationConfig"]["imageConfig"]
+    assert image_config["aspectRatio"] == "16:9"
+    assert image_config["imageSize"] == "8K"
+    assert image_config["background"] == "TRANSPARENT"
+    assert image_config["imageOutputOptions"]["mimeType"] == "image/png"
+    assert payload["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "HIGH"
+    assert payload["generationConfig"]["thinkingConfig"]["includeThoughts"] is False
+
+    upscale = node._normalize_nano_banana3_options(
+        "direct_upscale", "16:9", "8K", "high", "transparent", "jpeg", "base64", True, 30, [monkey_image]
+    )
+    payload = node._nano_banana3_payload(
+        "ignored prompt", upscale["ratio"], upscale["size"], [monkey_image],
+        upscale["feature_mode"], upscale["thinking_level"],
+        upscale["background"], upscale["output_format"],
+        upscale["response_format"], upscale["use_search"],
+    )
+    parts = payload["contents"][0]["parts"]
+    assert all("text" not in part for part in parts)
+    assert payload["generationConfig"]["imageConfig"]["task"] == "UPSCALE"
+    assert payload["generationConfig"]["imageConfig"]["imageSize"] == "8K"
+    assert "aspectRatio" not in payload["generationConfig"]["imageConfig"]
+    assert "thinkingConfig" not in payload["generationConfig"]
+    assert "tools" not in payload
+
+    search = node._normalize_nano_banana3_options(
+        "search_grounded", "1:1", "2K", "medium", "auto", "auto", "url", False, 30, []
+    )
+    payload = node._nano_banana3_payload(
+        "current event poster", search["ratio"], search["size"], [],
+        search["feature_mode"], search["thinking_level"],
+        search["background"], search["output_format"],
+        search["response_format"], search["use_search"],
+        search_types=search["search_types"],
+    )
+    assert payload["response_format"] == "url"
+    assert payload["tools"] == [{"googleSearch": {"searchTypes": {"webSearch": {}}}}]
+
+    custom = node._normalize_nano_banana3_options(
+        "生图", "16:9", "自定义尺寸", "medium", "auto", "png", "base64", False, 30, [],
+        custom_width=1536, custom_height=768,
+    )
+    assert custom["size"] == "1536x768"
+    assert custom["ratio"] == "auto"
+    payload = node._nano_banana3_payload(
+        "wide poster", custom["ratio"], custom["size"], [],
+        custom["feature_mode"], custom["thinking_level"],
+        custom["background"], custom["output_format"],
+        custom["response_format"], custom["use_search"],
+    )
+    assert payload["generationConfig"]["imageConfig"]["imageSize"] == "1536x768"
+    assert "aspectRatio" not in payload["generationConfig"]["imageConfig"]
+
+
+def test_nano_banana3_extracts_only_raster_images():
+    pytest.importorskip("comfy")
+    pytest.importorskip("comfy_execution")
+
+    repo_parent = Path(__file__).resolve().parent.parent.parent
+    if str(repo_parent) not in sys.path:
+        sys.path.insert(0, str(repo_parent))
+
+    from ComfyUI_LLAI_API import nodes_image_generator as image_nodes
+
+    png_b64 = base64.b64encode(_make_png_bytes()).decode("ascii")
+    svg_b64 = base64.b64encode(b"<svg></svg>").decode("ascii")
+    result = {
+        "candidates": [{
+            "content": {
+                "parts": [
+                    {"inlineData": {"mimeType": "image/svg+xml", "data": svg_b64}},
+                    {"inlineData": {"mimeType": "image/png", "data": png_b64}},
+                ]
+            }
+        }]
+    }
+
+    images = image_nodes.LLGeminiNanoBanana3()._extract_images(result)
+    assert images == [("base64", png_b64)]
+
+
+def test_nano_banana3_image_mode_keeps_legacy_output_slots_empty(monkeypatch):
+    pytest.importorskip("comfy")
+    pytest.importorskip("comfy_execution")
+
+    repo_parent = Path(__file__).resolve().parent.parent.parent
+    if str(repo_parent) not in sys.path:
+        sys.path.insert(0, str(repo_parent))
+
+    from ComfyUI_LLAI_API import nodes_image_generator as image_nodes
+
+    png_b64 = base64.b64encode(_make_png_bytes()).decode("ascii")
+    node = image_nodes.LLGeminiNanoBanana3()
+
+    monkeypatch.setattr(node, "_get_saved_or_widget_key", lambda *_args: "sk-test")
+    monkeypatch.setattr(node, "_nano_banana3_generate", lambda *_args, **_kwargs: {
+        "candidates": [{"content": {"parts": [
+            {"inlineData": {"mimeType": "image/png", "data": png_b64}},
+        ]}}],
+        "_nano_banana3_options": {
+            "feature_mode": "standard",
+            "background": "auto",
+            "output_format": "png",
+            "timeout": 60,
+        },
+    })
+    monkeypatch.setattr(node, "_base64_to_tensor", lambda *_args, **_kwargs: "image-tensor")
+    monkeypatch.setattr(image_nodes.comfy.utils, "ProgressBar", lambda _value: type("P", (), {"update_absolute": lambda _self, _value: None})())
+
+    result = node.generate_nano_banana3(
+        apikey="sk-test",
+        prompt="poster",
+        feature_mode="生图",
+        ratio="1:1",
+        size="2K",
+        custom_width=1024,
+        custom_height=1024,
+        thinking_level="medium",
+        background="auto",
+        output_format="png",
+        response_format="base64",
+        use_search=False,
+        search_type="网页搜索",
+        timeout=60,
+        unique_id="nano-banana3-image-test",
+    )
+
+    response = json.loads(result[1])
+    assert result[0] == "image-tensor"
+    assert result[2] == ""
+    assert result[3:] == ("", "", None, {})
+    assert response["has_svg"] is False
+    assert response["svg_path"] == ""
 
 
 def test_gemini_generate_retries_text_only_route_until_image(monkeypatch):

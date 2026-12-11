@@ -10,13 +10,14 @@ from PIL import Image, UnidentifiedImageError
 
 from .nodes_ll_gpt_image26 import LLGPTImage26Generator
 from .nodes_ll_play_gif import LLPlayGIF
+from .svg_compat import make_illustrator_compatible_svg
 
 
 class LLSaveMedia:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "media": ("LLAI_MEDIA", {"tooltip": "连接 LL GPT Image 2.6 的 media；自动识别 PNG/GIF/SVG，无需切换连线。"}),
+            "media": ("LLAI_MEDIA", {"tooltip": "连接支持 LLAI_MEDIA 的节点 media；自动识别 PNG/GIF/SVG，无需切换连线。"}),
             "filename_prefix": ("STRING", {"default": "LLAI/Media/LL_Media"}),
             "loop": ("BOOLEAN", {"default": True, "tooltip": "仅控制 GIF 预览循环；保存原文件及其原始循环信息。"}),
         }}
@@ -30,7 +31,7 @@ class LLSaveMedia:
     FUNCTION = "save"
     CATEGORY = "LLAI/Utils"
     OUTPUT_NODE = True
-    DESCRIPTION = "自动保存和预览PNG、GIF、SVG。GIF支持播放/暂停、进度、倍速与下载；SVG保留矢量原文件。切换2.6生图模式无需重新连线。"
+    DESCRIPTION = "自动保存和预览PNG、GIF、SVG。GIF支持播放/暂停、进度、倍速与下载；SVG保留矢量原文件。切换生图模式无需重新连线。"
 
     @classmethod
     def IS_CHANGED(cls, media, filename_prefix, loop):
@@ -42,7 +43,7 @@ class LLSaveMedia:
 
     def save(self, media, filename_prefix="LLAI/Media/LL_Media", loop=True):
         if not isinstance(media, dict) or not media.get("file_path"):
-            raise ValueError("请连接 LL GPT Image 2.6 的 media 输出。")
+            raise ValueError("请连接支持 LLAI_MEDIA 的生图节点 media 输出。")
         source = LLPlayGIF._resolve_path(media["file_path"])
         if not source.is_file():
             raise ValueError("原媒体文件不存在，请重新运行生成节点。")
@@ -58,11 +59,17 @@ class LLSaveMedia:
                 image.load()
         except UnidentifiedImageError:
             try:
-                root = ElementTree.fromstring(raw)
+                svg_text = raw.decode("utf-8-sig")
+                root = ElementTree.fromstring(svg_text)
             except ElementTree.ParseError as exc:
                 raise ValueError("无法识别媒体内容，请重新运行生成节点。") from exc
+            except UnicodeDecodeError as exc:
+                raise ValueError("SVG不是UTF-8文本，请重新运行生成节点。") from exc
             if root.tag.split("}")[-1] != "svg":
                 raise ValueError("媒体内容不是有效SVG。")
+            svg_text = make_illustrator_compatible_svg(svg_text)
+            raw = svg_text.encode("utf-8")
+            root = ElementTree.fromstring(raw)
             # Render only a sanitized copy; the saved vector bytes stay intact.
             for element in root.iter():
                 for name, value in list(element.attrib.items()):

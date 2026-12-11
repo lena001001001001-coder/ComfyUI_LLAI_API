@@ -1,8 +1,10 @@
 import json
+import re
 import time
 import base64
 import requests
 import comfy.utils  # type: ignore[reportMissingImports]
+import torch
 from io import BytesIO
 from PIL import Image
 
@@ -76,6 +78,10 @@ IMAGE_RATIOS = IMAGE_RATIOS_BASE + IMAGE_RATIOS_EXTREME + GPT_IMAGE2_EXTRA_RATIO
 IMAGE_RATIOS_BY_PLATFORM = {
     "banana-pro": BANANA_PRO_RATIOS,
     "banana-2": BANANA2_RATIOS,
+    "banana-3": [
+        "1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2",
+        "4:5", "5:4", "21:9", "1:4", "4:1", "1:8", "8:1",
+    ],
     "gpt-image2": GPT_IMAGE2_RATIOS,
     "gpt-image2.5": GPT_IMAGE2_RATIOS,
 }
@@ -139,6 +145,144 @@ GPT_IMAGE2_RETRY_DELAY = 3
 
 def _unique_values(values):
     return list(dict.fromkeys(values))
+
+# 香蕉系模型能力表。模型清单取自 https://cn.llai.xin/api/pricing（287 个模型里
+# 的全部 Gemini 图像模型），尺寸与画幅按各模型官方规格核对（2026-12-08）：
+#   - Nano Banana Pro（gemini-3-pro-image / -preview）：1K/2K/4K，10 种常规画幅，
+#     不支持 1:4、4:1、1:8、8:1 这类极端画幅。
+#   - Nano Banana 2 / 2.1（gemini-3.1-flash-image / gemini-nano-banana-2.1）：
+#     1K/2K/4K，常规画幅 + 1:4、4:1、1:8、8:1。
+#   - Nano Banana 2 Lite（gemini-3.1-flash-lite-image）：只出 1K，画幅同上。
+#   - Nano Banana 旧版（gemini-2.5-flash-image）：只出 1K，常规画幅。
+# "auto" 表示不传 aspectRatio，让模型跟随参考图或自行决定。
+BANANA_EXTREME_RATIOS = ["1:4", "4:1", "1:8", "8:1"]
+BANANA_STANDARD_RATIOS = _unique_values(["auto"] + BANANA_PRO_RATIOS)
+BANANA_WIDE_RATIOS = _unique_values(BANANA_PRO_RATIOS + BANANA_EXTREME_RATIOS)
+BANANA_RATIOS_ALL = _unique_values(["auto"] + BANANA_WIDE_RATIOS)
+BANANA_SIZES_ALL = ["1K", "2K", "4K"]
+NANO_BANANA3_MODEL = "gemini-nano-banana-3"
+NANO_BANANA3_RATIOS = _unique_values(["auto"] + IMAGE_RATIOS_BY_PLATFORM["banana-3"])
+NANO_BANANA3_CUSTOM_SIZE = "自定义尺寸"
+NANO_BANANA3_SIZES = ["1K", "2K", "4K", "8K", NANO_BANANA3_CUSTOM_SIZE]
+NANO_BANANA3_UPSCALE_SIZES = ["2K", "4K", "8K"]
+NANO_BANANA3_THINKING_LEVELS = ["minimal", "medium", "high"]
+NANO_BANANA3_BACKGROUNDS = ["auto", "transparent", "opaque"]
+NANO_BANANA3_OUTPUT_FORMATS = ["auto", "png", "jpeg"]
+NANO_BANANA3_RESPONSE_FORMATS = ["base64", "url"]
+NANO_BANANA3_FEATURE_MODES = [
+    "standard",
+    "transparent_png",
+    "layer_decomposition",
+    "object_segmentation",
+    "search_grounded",
+    "direct_upscale",
+]
+NANO_BANANA3_FEATURE_MODE_LABELS = {
+    "standard": "生图",
+    "transparent_png": "透明PNG",
+    "layer_decomposition": "图像分层",
+    "object_segmentation": "抠图",
+    "search_grounded": "联网生成",
+    "direct_upscale": "图像放大",
+}
+# Keep the legacy transparent mode callable without showing a separate button.
+NANO_BANANA3_FEATURE_MODE_CHOICES = [
+    NANO_BANANA3_FEATURE_MODE_LABELS[mode]
+    for mode in NANO_BANANA3_FEATURE_MODES if mode != "transparent_png"
+]
+NANO_BANANA3_FEATURE_MODE_ALIASES = {
+    **{mode: mode for mode in NANO_BANANA3_FEATURE_MODES},
+    **{label: mode for mode, label in NANO_BANANA3_FEATURE_MODE_LABELS.items()},
+    "对象分割": "object_segmentation",
+    "标准生成": "standard",
+    "图层分解": "layer_decomposition",
+    "直接放大": "direct_upscale",
+}
+NANO_BANANA3_MAX_IMAGES = 14
+NANO_BANANA3_SEARCH_TYPES = ["网页搜索", "图片搜索", "网页+图片"]
+NANO_BANANA3_SEARCH_TYPE_ALIASES = {
+    "网页搜索": {"webSearch": {}},
+    "web": {"webSearch": {}},
+    "web_search": {"webSearch": {}},
+    "图片搜索": {"imageSearch": {}},
+    "image": {"imageSearch": {}},
+    "image_search": {"imageSearch": {}},
+    "网页+图片": {"webSearch": {}, "imageSearch": {}},
+    "web_image": {"webSearch": {}, "imageSearch": {}},
+    "web+image": {"webSearch": {}, "imageSearch": {}},
+}
+NANO_BANANA3_CUSTOM_SIZE_MIN_AREA = 512 * 512
+NANO_BANANA3_CUSTOM_SIZE_MAX_AREA = 2048 * 2048
+
+BANANA_MODEL_PROFILES = {
+    "gemini-nano-banana-2.1": {
+        "label": "Nano Banana 2.1",
+        "ratios": BANANA_RATIOS_ALL,
+        "sizes": ["1K", "2K", "4K"],
+    },
+    "gemini-3.1-flash-image": {
+        "label": "Nano Banana 2 正式版",
+        "ratios": BANANA_RATIOS_ALL,
+        "sizes": ["1K", "2K", "4K"],
+    },
+    "gemini-3.1-flash-image-preview": {
+        "label": "Nano Banana 2 预览版",
+        "ratios": BANANA_RATIOS_ALL,
+        "sizes": ["1K", "2K", "4K"],
+    },
+    "gemini-3.1-flash-lite-image": {
+        "label": "Nano Banana 2 Lite",
+        "ratios": BANANA_RATIOS_ALL,
+        "sizes": ["1K"],
+    },
+    "gemini-3-pro-image": {
+        "label": "Nano Banana Pro 正式版",
+        "ratios": BANANA_STANDARD_RATIOS,
+        "sizes": ["1K", "2K", "4K"],
+    },
+    "gemini-3-pro-image-preview": {
+        "label": "Nano Banana Pro 预览版",
+        "ratios": BANANA_STANDARD_RATIOS,
+        "sizes": ["1K", "2K", "4K"],
+    },
+    "gemini-2.5-flash-image": {
+        "label": "Nano Banana 旧版",
+        "ratios": BANANA_STANDARD_RATIOS,
+        "sizes": ["1K"],
+    },
+}
+
+# 下拉框顺序：新的在前，旧的在后。
+BANANA_MODEL_IDS = [
+    "gemini-nano-banana-2.1",
+    "gemini-3.1-flash-image",
+    "gemini-3.1-flash-image-preview",
+    "gemini-3.1-flash-lite-image",
+    "gemini-3-pro-image",
+    "gemini-3-pro-image-preview",
+    "gemini-2.5-flash-image",
+]
+
+# 平台 -> 该平台线路下的模型家族（前端按这个过滤模型下拉框）。
+BANANA_MODELS_BY_PLATFORM = {
+    "banana-2": [
+        "gemini-nano-banana-2.1",
+        "gemini-3.1-flash-image",
+        "gemini-3.1-flash-image-preview",
+        "gemini-3.1-flash-lite-image",
+        "gemini-2.5-flash-image",
+    ],
+    "banana-pro": [
+        "gemini-3-pro-image",
+        "gemini-3-pro-image-preview",
+    ],
+}
+
+
+def get_banana_profile(model):
+    """按模型取支持的画幅/尺寸；未登记的模型返回 None。"""
+    return BANANA_MODEL_PROFILES.get((model or "").strip())
+
 
 PRO_MAX_IMAGES = 14
 FLASH_MAX_IMAGES = 14
@@ -292,6 +436,215 @@ class RelayImageGenerator:
             f" 已尝试 {BANANA_IMAGE_MAX_ATTEMPTS} 次；最后响应: "
             f"{self._gemini_response_summary(last_result)}"
         )
+
+    def _normalize_nano_banana3_search_types(self, search_type):
+        search_types = NANO_BANANA3_SEARCH_TYPE_ALIASES.get(search_type, {"webSearch": {}})
+        return dict(search_types)
+
+    def _normalize_nano_banana3_custom_size(self, width, height):
+        try:
+            width = int(width)
+            height = int(height)
+        except (TypeError, ValueError):
+            self._err("自定义尺寸需要填写有效的宽度和高度。")
+        if width <= 0 or height <= 0:
+            self._err("自定义尺寸宽度和高度必须大于 0。")
+        area = width * height
+        ratio = max(width / height, height / width)
+        if area < NANO_BANANA3_CUSTOM_SIZE_MIN_AREA:
+            self._err("自定义尺寸总像素过低，请至少接近 512x512。")
+        if area > NANO_BANANA3_CUSTOM_SIZE_MAX_AREA:
+            self._err("自定义尺寸总像素过高，请控制在约 2048x2048 像素以内。")
+        if ratio > 8:
+            self._err("自定义尺寸宽高比不能超过 8:1 或 1:8。")
+        return f"{width}x{height}"
+
+    def _normalize_nano_banana3_options(self, feature_mode, ratio, size, thinking_level,
+                                        background, output_format, response_format,
+                                        use_search, timeout, images,
+                                        custom_width=1024, custom_height=1024,
+                                        search_type="网页搜索"):
+        if feature_mode in {"binary_mask_edit", "遮罩编辑", "svg_layering", "SVG图层"}:
+            self._err("SVG图层和遮罩编辑功能已移除，请重新选择功能模式。")
+        feature_mode = NANO_BANANA3_FEATURE_MODE_ALIASES.get(feature_mode, feature_mode)
+        feature_mode = self._normalize_choice(
+            "feature_mode", feature_mode, NANO_BANANA3_FEATURE_MODES, "standard"
+        )
+        if feature_mode == "transparent_png":
+            background = "transparent"
+            output_format = "png"
+        if feature_mode in {"layer_decomposition", "object_segmentation"}:
+            output_format = "png"
+            if feature_mode == "object_segmentation":
+                background = "transparent"
+        if feature_mode == "search_grounded":
+            use_search = True
+        if feature_mode == "direct_upscale":
+            output_format = "png"
+            use_search = False
+            thinking_level = "medium"
+            if not images:
+                self._err("direct_upscale 需要至少连接一张参考图。")
+
+        ratio = self._normalize_choice("ratio", ratio, NANO_BANANA3_RATIOS, "1:1")
+        if feature_mode == "direct_upscale":
+            allowed_sizes = NANO_BANANA3_UPSCALE_SIZES
+            size_default = "4K"
+        else:
+            allowed_sizes = NANO_BANANA3_SIZES
+            size_default = "2K"
+        size = self._normalize_choice("size", size, allowed_sizes, size_default)
+        thinking_level = self._normalize_choice(
+            "thinking_level", thinking_level, NANO_BANANA3_THINKING_LEVELS, "medium"
+        )
+        background = self._normalize_choice(
+            "background", background, NANO_BANANA3_BACKGROUNDS, "auto"
+        )
+        output_format = self._normalize_choice(
+            "output_format", output_format, NANO_BANANA3_OUTPUT_FORMATS, "auto"
+        )
+        response_format = self._normalize_choice(
+            "response_format", response_format, NANO_BANANA3_RESPONSE_FORMATS, "base64"
+        )
+
+        if background == "transparent":
+            output_format = "png"
+        if size == NANO_BANANA3_CUSTOM_SIZE:
+            size = self._normalize_nano_banana3_custom_size(custom_width, custom_height)
+            ratio = "auto"
+
+        request_timeout = self._normalize_timeout(timeout, default=900)
+        if size == "8K" or (size in {"4K", "8K"} and thinking_level == "high"):
+            request_timeout = max(request_timeout, 900)
+        elif feature_mode in {"layer_decomposition", "object_segmentation", "direct_upscale"}:
+            request_timeout = max(request_timeout, 600)
+        else:
+            request_timeout = max(request_timeout, 300)
+
+        return {
+            "feature_mode": feature_mode,
+            "ratio": ratio,
+            "size": size,
+            "thinking_level": thinking_level,
+            "background": background,
+            "output_format": output_format,
+            "response_format": response_format,
+            "use_search": bool(use_search),
+            "search_types": self._normalize_nano_banana3_search_types(search_type),
+            "timeout": request_timeout,
+        }
+
+    def _nano_banana3_payload(self, prompt, ratio, size, images,
+                              feature_mode, thinking_level, background,
+                              output_format, response_format, use_search,
+                              search_types=None):
+        text_part = None
+        if feature_mode != "direct_upscale" and prompt:
+            text_part = {"text": prompt}
+
+        image_parts = []
+        for img in images:
+            image_part = {
+                "inline_data": {
+                    "mime_type": "image/png",
+                    "data": self._image_to_base64(img),
+                }
+            }
+            image_parts.append(image_part)
+
+        parts = ([text_part] if text_part else []) + image_parts
+
+        if feature_mode == "direct_upscale":
+            if prompt and prompt.strip():
+                print("[LLAI] Nano Banana 3 direct_upscale 会忽略 prompt；上游要求 image-only input。")
+            # 上游直接放大要求不带文本；确保 parts 里只有图片。
+            parts = [part for part in parts if "inline_data" in part]
+
+        image_config = {}
+        if feature_mode == "direct_upscale":
+            image_config["task"] = "UPSCALE"
+
+        if feature_mode != "direct_upscale" and ratio and ratio != "auto" and "x" not in str(size):
+            image_config["aspectRatio"] = ratio
+        if size and size != "auto":
+            image_config["imageSize"] = size
+        if background != "auto":
+            image_config["background"] = background.upper()
+        if output_format != "auto":
+            image_config["imageOutputOptions"] = {
+                "mimeType": f"image/{output_format}",
+            }
+        elif background == "transparent":
+            image_config["imageOutputOptions"] = {
+                "mimeType": "image/png",
+            }
+
+        generation_config = {
+            "responseModalities": ["TEXT", "IMAGE"],
+            "imageConfig": image_config,
+        }
+        if feature_mode != "direct_upscale":
+            generation_config["thinkingConfig"] = {
+                "thinkingLevel": thinking_level.upper(),
+                "includeThoughts": False,
+            }
+
+        payload = {
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": generation_config,
+        }
+        if response_format == "url":
+            payload["response_format"] = "url"
+        if use_search and feature_mode != "direct_upscale":
+            search_types = search_types or {"webSearch": {}}
+            payload["tools"] = [{"googleSearch": {"searchTypes": search_types}}]
+
+        return payload
+
+    def _nano_banana3_generate(self, base_url, api_key, prompt, ratio, size,
+                               images, pbar, feature_mode="standard",
+                               thinking_level="medium", background="auto",
+                               output_format="auto", response_format="base64",
+                               use_search=False, timeout=900,
+                               custom_width=1024, custom_height=1024,
+                               search_type="网页搜索"):
+        options = self._normalize_nano_banana3_options(
+            feature_mode, ratio, size, thinking_level, background,
+            output_format, response_format, use_search, timeout, images,
+            custom_width=custom_width, custom_height=custom_height,
+            search_type=search_type,
+        )
+        paths = API_PATHS.get("image_v1beta/models", {})
+        path_tpl = paths.get("generate", "/v1beta/models/{model}:generateContent")
+        url = f"{base_url}{path_tpl.format(model=NANO_BANANA3_MODEL)}"
+        payload = self._nano_banana3_payload(
+            prompt, options["ratio"], options["size"], images,
+            options["feature_mode"], options["thinking_level"],
+            options["background"], options["output_format"],
+            options["response_format"], options["use_search"],
+            search_types=options["search_types"],
+        )
+
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        pbar.update_absolute(35)
+        print(
+            f"[LLAI] POST {url} (Nano Banana 3, mode={options['feature_mode']}, "
+            f"ratio={options['ratio']}, size={options['size']}, "
+            f"thinking={options['thinking_level']}, timeout={options['timeout']}s)"
+        )
+        resp = requests.post(url, headers=headers, json=payload, timeout=options["timeout"])
+        pbar.update_absolute(75)
+        print(f"[LLAI] Nano Banana 3 -> HTTP {resp.status_code}")
+        if resp.status_code != 200:
+            self._err(f"Nano Banana 3 error: {resp.status_code} - {resp.text[:800]}")
+        try:
+            result = resp.json()
+        except ValueError:
+            self._err(f"Nano Banana 3 returned non-JSON content: {resp.text[:800]}")
+        if not self._extract_images(result):
+            self._err(f"Nano Banana 3 响应里没有图片: {json.dumps(result, ensure_ascii=False)[:800]}")
+        result["_nano_banana3_options"] = options
+        return result
 
     def _response_has_image(self, result):
         if not isinstance(result, dict):
@@ -816,6 +1169,91 @@ class RelayImageGenerator:
             )
         self._err(f"No image in response: {json.dumps(result)[:500]}")
 
+    def _extract_images(self, result, b64_only=False):
+        """抽出响应里的所有图片；多图层/分割任务会返回多个 image part。"""
+        images = []
+
+        def add(kind, value, mime=""):
+            mime = (mime or "").lower()
+            if mime == "image/svg+xml":
+                return
+            if value:
+                images.append((kind, value))
+
+        data_list = result.get("data", []) if isinstance(result, dict) else []
+        if isinstance(data_list, dict):
+            data_list = data_list.get("data") or data_list.get("images") or [data_list]
+        if isinstance(data_list, list):
+            for item in data_list:
+                if not isinstance(item, dict):
+                    continue
+                mime = item.get("mime_type") or item.get("mimeType") or ""
+                if item.get("b64_json"):
+                    add("base64", item.get("b64_json"), mime)
+                if not b64_only:
+                    image_url = item.get("image_url")
+                    if isinstance(image_url, dict):
+                        image_url = image_url.get("url", "")
+                    add("url", item.get("url") or image_url or item.get("output_url") or item.get("download_url"), mime)
+
+        for candidate in result.get("candidates", []) if isinstance(result, dict) else []:
+            parts = (candidate.get("content") or {}).get("parts", [])
+            for part in parts:
+                inline = part.get("inlineData") or part.get("inline_data") or {}
+                if inline.get("data"):
+                    add("base64", inline["data"], inline.get("mimeType") or inline.get("mime_type") or "")
+                if not b64_only:
+                    file_data = part.get("fileData") or part.get("file_data") or {}
+                    file_uri = file_data.get("fileUri") or file_data.get("file_uri") or file_data.get("url")
+                    if isinstance(file_uri, str) and file_uri.startswith("http"):
+                        add("url", file_uri, file_data.get("mimeType") or file_data.get("mime_type") or "")
+
+        for step in result.get("steps", []) if isinstance(result, dict) else []:
+            if not isinstance(step, dict):
+                continue
+            for item in step.get("content", []) or []:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("type") == "image" or item.get("mime_type") or item.get("mimeType"):
+                    mime = item.get("mime_type") or item.get("mimeType") or ""
+                    if item.get("data"):
+                        add("base64", item.get("data"), mime)
+                    elif not b64_only and item.get("url"):
+                        add("url", item.get("url"), mime)
+                    elif not b64_only and item.get("file_uri"):
+                        add("url", item.get("file_uri"), mime)
+
+        return images
+
+    @staticmethod
+    def _media_mime_summary(result):
+        mimes = []
+
+        def add(value):
+            if isinstance(value, str) and value and value not in mimes:
+                mimes.append(value)
+
+        def walk(value):
+            if isinstance(value, list):
+                for item in value:
+                    walk(item)
+                return
+            if not isinstance(value, dict):
+                return
+            add(value.get("mime_type") or value.get("mimeType") or value.get("mime"))
+            inline = value.get("inlineData") or value.get("inline_data")
+            if isinstance(inline, dict):
+                add(inline.get("mimeType") or inline.get("mime_type") or inline.get("mime"))
+            file_data = value.get("fileData") or value.get("file_data")
+            if isinstance(file_data, dict):
+                add(file_data.get("mimeType") or file_data.get("mime_type") or file_data.get("mime"))
+            for nested in value.values():
+                if isinstance(nested, (dict, list)):
+                    walk(nested)
+
+        walk(result)
+        return ", ".join(mimes) if mimes else "未发现媒体 MIME"
+
     def _download_image(self, url, timeout=60, preserve_alpha=False):
         t0 = time.time()
         resp = requests.get(url, timeout=timeout)
@@ -1011,6 +1449,24 @@ class RelayImageGenerator:
     # ══════════════════════════════════════
     #  主入口
     # ══════════════════════════════════════
+    def _resolve_model_params(self, platform, model, ratio, size):
+        """把界面上的 ratio/size 收敛到当前模型真正支持的取值。
+
+        香蕉系按"具体模型"限制（同一平台下 Lite 只出 1K、Pro 没有极端画幅）；
+        其它平台仍按平台列表处理。返回 (ratio, size, profile)。
+        """
+        profile = get_banana_profile(model)
+        if profile:
+            allowed_ratios = profile["ratios"]
+            allowed_sizes = profile["sizes"]
+        else:
+            allowed_ratios = IMAGE_RATIOS_BY_PLATFORM.get(platform, IMAGE_RATIOS_BASE)
+            allowed_sizes = IMAGE_SIZES
+        ratio = self._normalize_choice("ratio", ratio, allowed_ratios, "1:1")
+        size_default = "2K" if "2K" in allowed_sizes else allowed_sizes[0]
+        size = self._normalize_choice("size", size, allowed_sizes, size_default)
+        return ratio, size, profile
+
     def generate_image(self, prompt, ratio, size, quality, format, moderation, seed,
                        timeout=GPT_IMAGE2_DEFAULT_TIMEOUT,
                        info="", **kwargs):
@@ -1035,9 +1491,17 @@ class RelayImageGenerator:
                 self._err("gpt-image2 only supports v1/images or runninghub-/openapi/v2.")
             if api_format not in {"v1beta/models", "v1/chat/completions", "v1/images", "runninghub-/openapi/v2"}:
                 self._err(f"Unsupported image api_format: {api_format}")
-            allowed_ratios = IMAGE_RATIOS_BY_PLATFORM.get(platform, IMAGE_RATIOS_BASE)
-            ratio = self._normalize_choice("ratio", ratio, allowed_ratios, "1:1")
-            size = self._normalize_choice("size", size, IMAGE_SIZES, "2K")
+            # 香蕉系节点按"具体模型"限制画幅/尺寸（同一平台下不同模型的
+            # imageConfig 能力并不一致，例如 Lite 只出 1K、Pro 没有极端画幅）。
+            ratio, size, banana_profile = self._resolve_model_params(
+                platform, model, ratio, size
+            )
+            if banana_profile:
+                print(
+                    f"[LLAI] banana model={model} ({banana_profile['label']}) | "
+                    f"ratio={ratio} | size={size} | "
+                    f"supported sizes={banana_profile['sizes']}"
+                )
             if platform == "gpt-image2.5":
                 quality_options = GPT_IMAGE25_C_QUALITIES if model.endswith("-c") else GPT_IMAGE25_QUALITIES
             else:
@@ -1157,6 +1621,7 @@ class _RelayCompleteImageGenerator(RelayImageGenerator):
     MODEL_DEFAULT = ""
     MODEL_LIST = [""]
     RATIO_LIST = IMAGE_RATIOS_BASE
+    SIZE_LIST = IMAGE_SIZES
     MAX_IMAGES = 1
     INCLUDE_GPT_OPTIONS = False
 
@@ -1175,7 +1640,7 @@ class _RelayCompleteImageGenerator(RelayImageGenerator):
             "apikey": ("STRING", {"default": ""}),
             "prompt": ("STRING", {"multiline": True}),
             "ratio": (cls.RATIO_LIST, {"default": "1:1"}),
-            "size": (IMAGE_SIZES, {"default": "2K"}),
+            "size": (cls.SIZE_LIST, {"default": "2K"}),
         }
         if cls.INCLUDE_GPT_OPTIONS:
             required["quality"] = (GPT_IMAGE2_QUALITIES, {"default": "medium"})
@@ -1397,20 +1862,185 @@ class LLGPTImage25Generator(_RelayCompleteImageGenerator):
 
 
 class RelayBanana2ImageGenerator(_RelayCompleteImageGenerator):
+    """LL-Banana-image：平台全部香蕉系模型，画幅/分辨率随模型自动匹配。"""
+
     PLATFORM = "banana-2"
     API_FORMAT = "v1beta/models"
-    MODEL_DEFAULT = "gemini-3.1-flash-image-preview"
+    MODEL_DEFAULT = "gemini-nano-banana-2.1"
     PLATFORM_LIST = ["banana-2", "banana-pro"]
-    MODEL_LIST = _unique_values(["gemini-3.1-flash-image-preview", "gemini-3-pro-image-preview"])
-    RATIO_LIST = _unique_values(BANANA2_RATIOS + BANANA_PRO_RATIOS)
+    MODEL_LIST = BANANA_MODEL_IDS
+    RATIO_LIST = BANANA_RATIOS_ALL
+    SIZE_LIST = BANANA_SIZES_ALL
     MAX_IMAGES = FLASH_MAX_IMAGES
     INCLUDE_GPT_OPTIONS = False
+    # 香蕉模型只走 cn.llai.xin；api_base 下拉只保留这一项，旧工作流里保存的
+    # 其它地址也会在 _build_info 里被纠正，避免请求发到别的站。
+    FIXED_API_BASE = "https://cn.llai.xin"
 
     @classmethod
     def INPUT_TYPES(cls):
-        return cls._input_types()
+        inputs = cls._input_types()
+        inputs["required"]["api_base"] = (
+            [cls.FIXED_API_BASE],
+            {"default": cls.FIXED_API_BASE},
+        )
+        return inputs
+
+    def _build_info(self, api_base, model, apikey, unique_id, platform=None, api_format=None):
+        saved_base = (api_base or "").strip().rstrip("/")
+        if saved_base and saved_base != self.FIXED_API_BASE:
+            print(
+                f"[LLAI] LL-Banana-image 固定使用 {self.FIXED_API_BASE}，"
+                f"已忽略工作流里的 {saved_base}"
+            )
+        return super()._build_info(
+            self.FIXED_API_BASE,
+            model,
+            apikey,
+            unique_id,
+            platform or self.PLATFORM,
+            api_format or self.API_FORMAT,
+        )
 
     RETURN_TYPES = ("IMAGE", "STRING", "STRING")
     RETURN_NAMES = ("image", "response", "image_url")
     FUNCTION = "generate_complete_image"
     CATEGORY = "ComfyUI_LLAI_API"
+
+
+class LLGeminiNanoBanana3(RelayImageGenerator):
+    """专用 Nano Banana 3 节点，只调用 gemini-nano-banana-3。"""
+
+    FIXED_API_BASE = "https://cn.llai.xin"
+    MODEL = NANO_BANANA3_MODEL
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        optional = {}
+        for i in range(1, NANO_BANANA3_MAX_IMAGES + 1):
+            optional[f"image{i}"] = ("IMAGE",)
+
+        return {
+            "required": {
+                "apikey": ("STRING", {"default": ""}),
+                "prompt": ("STRING", {"default": "", "multiline": True}),
+                "feature_mode": (NANO_BANANA3_FEATURE_MODE_CHOICES, {"default": "生图"}),
+                "ratio": (NANO_BANANA3_RATIOS, {"default": "1:1"}),
+                "size": (NANO_BANANA3_SIZES, {"default": "2K"}),
+                "custom_width": ("INT", {"default": 1024, "min": 1, "max": 16384, "step": 8}),
+                "custom_height": ("INT", {"default": 1024, "min": 1, "max": 16384, "step": 8}),
+                "thinking_level": (NANO_BANANA3_THINKING_LEVELS, {"default": "medium"}),
+                "background": (NANO_BANANA3_BACKGROUNDS, {"default": "auto"}),
+                "output_format": (NANO_BANANA3_OUTPUT_FORMATS, {"default": "auto"}),
+                "response_format": (NANO_BANANA3_RESPONSE_FORMATS, {"default": "base64"}),
+                "use_search": ("BOOLEAN", {"default": False}),
+                "search_type": (NANO_BANANA3_SEARCH_TYPES, {"default": "网页搜索"}),
+                "timeout": ("INT", {"default": 900, "min": 30, "max": 9999}),
+            },
+            "optional": optional,
+            "hidden": {
+                "unique_id": "UNIQUE_ID",
+            },
+        }
+
+    # Keep retired SVG output slots empty so saved workflow links do not shift.
+    RETURN_TYPES = ("IMAGE", "STRING", "STRING", "STRING", "STRING", "SVG", "LLAI_MEDIA")
+    RETURN_NAMES = ("image", "response", "image_url", "svg_path", "svg_text", "svg", "media")
+    FUNCTION = "generate_nano_banana3"
+    CATEGORY = "ComfyUI_LLAI_API"
+
+    def _get_saved_or_widget_key(self, apikey, unique_id):
+        plain_key = _plain_api_key(apikey)
+        if plain_key:
+            save_node_settings(unique_id, api_key=plain_key, base_url=self.FIXED_API_BASE)
+            return plain_key
+
+        save_node_settings(unique_id, base_url=self.FIXED_API_BASE)
+        return get_node_api_key(unique_id) or get_config().get("api_key", "")
+
+    def generate_nano_banana3(self, apikey, prompt, feature_mode, ratio, size,
+                              custom_width, custom_height, thinking_level,
+                              background, output_format, response_format,
+                              use_search, search_type, timeout=900,
+                              unique_id=None, **kwargs):
+        api_key = self._get_saved_or_widget_key(apikey, unique_id)
+        if not api_key:
+            self._err("API key not found. Please set apikey on LL-gemini-nano-banana-3.")
+
+        images = []
+        for i in range(1, NANO_BANANA3_MAX_IMAGES + 1):
+            img = kwargs.get(f"image{i}")
+            if img is not None:
+                images.append(img)
+
+        pbar = comfy.utils.ProgressBar(100)
+        pbar.update_absolute(10)
+        t_total_start = time.time()
+        result = self._nano_banana3_generate(
+            self.FIXED_API_BASE,
+            api_key,
+            prompt,
+            ratio,
+            size,
+            images,
+            pbar,
+            feature_mode=feature_mode,
+            thinking_level=thinking_level,
+            background=background,
+            output_format=output_format,
+            response_format=response_format,
+            use_search=use_search,
+            timeout=timeout,
+            custom_width=custom_width,
+            custom_height=custom_height,
+            search_type=search_type,
+        )
+
+        options = result.get("_nano_banana3_options", {})
+        preserve_alpha = (
+            options.get("background") == "transparent"
+            or options.get("output_format") == "png"
+            or options.get("feature_mode") in {
+                "transparent_png",
+                "layer_decomposition",
+                "object_segmentation",
+                "direct_upscale",
+            }
+        )
+
+        tensors = []
+        urls = []
+        for img_type, img_data in self._extract_images(result):
+            if img_type == "url":
+                urls.append(img_data)
+                tensors.append(self._download_image(
+                    img_data,
+                    timeout=max(120, options.get("timeout", 900)),
+                    preserve_alpha=preserve_alpha,
+                ))
+            else:
+                tensors.append(self._base64_to_tensor(img_data, preserve_alpha=preserve_alpha))
+
+        if not tensors:
+            self._err(f"Nano Banana 3 响应里没有可解码位图: {json.dumps(result, ensure_ascii=False)[:800]}")
+
+        try:
+            img_tensor = tensors[0] if len(tensors) == 1 else torch.cat(tensors, dim=0)
+        except Exception as exc:
+            self._err(f"Nano Banana 3 返回了多张不同尺寸/通道的图片，无法合并为 IMAGE 批次: {exc}")
+
+        pbar.update_absolute(100)
+        resp_json = json.dumps({
+            "code": "success",
+            "model": self.MODEL,
+            "feature_mode": options.get("feature_mode", feature_mode),
+            "image_count": len(tensors),
+            "response_format": "url" if urls else "base64",
+            "urls": urls,
+            "svg_path": "",
+            "has_svg": False,
+            "mime_summary": self._media_mime_summary(result),
+            "options": options,
+        }, ensure_ascii=False)
+        print(f"[LLAI] Nano Banana 3 TIMING total={time.time()-t_total_start:.1f}s images={len(tensors)}")
+        return (img_tensor, resp_json, urls[0] if urls else "", "", "", None, {})

@@ -19,9 +19,148 @@ const GPT_IMAGE25_MODELS = [
 ];
 const GPT_IMAGE25_QUALITIES = ["low", "medium", "high", "xhigh", "max", "auto"];
 const GPT_IMAGE25_C_QUALITIES = ["low", "medium", "high", "auto"];
+
+// ── 香蕉系模型能力表（与 nodes_image_generator.py 保持一致）───────────────
+// 模型清单来自 https://cn.llai.xin/api/pricing，画幅/分辨率按各模型规格：
+//   Nano Banana Pro  : 10 种常规画幅，1K/2K/4K
+//   Nano Banana 2/2.1: 常规画幅 + 1:4、4:1、1:8、8:1，1K/2K/4K
+//   Nano Banana 2 Lite / 旧版: 只出 1K
+const BANANA_EXTREME_RATIOS = ["1:4", "4:1", "1:8", "8:1"];
+const uniqueValues = (values) => values.filter((v, i) => values.indexOf(v) === i);
+const BANANA_STANDARD_RATIOS = uniqueValues(["auto"].concat(BANANA_PRO_RATIOS));
+const BANANA_RATIOS_ALL = uniqueValues(["auto"].concat(BANANA_PRO_RATIOS, BANANA_EXTREME_RATIOS));
+const BANANA_MODEL_PROFILES = {
+    "gemini-nano-banana-2.1": { ratios: BANANA_RATIOS_ALL, sizes: ["1K", "2K", "4K"] },
+    "gemini-3.1-flash-image": { ratios: BANANA_RATIOS_ALL, sizes: ["1K", "2K", "4K"] },
+    "gemini-3.1-flash-image-preview": { ratios: BANANA_RATIOS_ALL, sizes: ["1K", "2K", "4K"] },
+    "gemini-3.1-flash-lite-image": { ratios: BANANA_RATIOS_ALL, sizes: ["1K"] },
+    "gemini-3-pro-image": { ratios: BANANA_STANDARD_RATIOS, sizes: ["1K", "2K", "4K"] },
+    "gemini-3-pro-image-preview": { ratios: BANANA_STANDARD_RATIOS, sizes: ["1K", "2K", "4K"] },
+    "gemini-2.5-flash-image": { ratios: BANANA_STANDARD_RATIOS, sizes: ["1K"] },
+};
+const BANANA_MODEL_IDS = [
+    "gemini-nano-banana-2.1",
+    "gemini-3.1-flash-image",
+    "gemini-3.1-flash-image-preview",
+    "gemini-3.1-flash-lite-image",
+    "gemini-3-pro-image",
+    "gemini-3-pro-image-preview",
+    "gemini-2.5-flash-image",
+];
+const BANANA_MODELS_BY_PLATFORM = {
+    "banana-2": [
+        "gemini-nano-banana-2.1",
+        "gemini-3.1-flash-image",
+        "gemini-3.1-flash-image-preview",
+        "gemini-3.1-flash-lite-image",
+        "gemini-2.5-flash-image",
+    ],
+    "banana-pro": ["gemini-3-pro-image", "gemini-3-pro-image-preview"],
+};
+const BANANA_PLATFORM_DEFAULT_MODEL = {
+    "banana-2": "gemini-nano-banana-2.1",
+    "banana-pro": "gemini-3-pro-image",
+};
+// 香蕉节点固定走 cn.llai.xin，api_base 下拉只保留这一项
+const BANANA_FIXED_API_BASE = ["https://cn.llai.xin"];
+const NANO_BANANA3_RATIOS = ["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "2:3", "3:2", "4:5", "5:4", "21:9", "1:4", "4:1", "1:8", "8:1"];
+const NANO_BANANA3_CUSTOM_SIZE = "自定义尺寸";
+const NANO_BANANA3_SIZES = ["1K", "2K", "4K", "8K", NANO_BANANA3_CUSTOM_SIZE];
+const NANO_BANANA3_UPSCALE_SIZES = ["2K", "4K", "8K"];
+const NANO_BANANA3_FEATURE_MODE_LABELS = {
+    standard: "生图",
+    layer_decomposition: "图像分层",
+    object_segmentation: "抠图",
+    search_grounded: "联网生成",
+    direct_upscale: "图像放大",
+};
+const NANO_BANANA3_FEATURE_MODE_VALUES = Object.values(NANO_BANANA3_FEATURE_MODE_LABELS);
+const NANO_BANANA3_FEATURE_MODE_BY_LABEL = {
+    ...Object.fromEntries(
+        Object.entries(NANO_BANANA3_FEATURE_MODE_LABELS).map(([value, label]) => [label, value])
+    ),
+    "对象分割": "object_segmentation",
+    "标准生成": "standard",
+    "图层分解": "layer_decomposition",
+    "直接放大": "direct_upscale",
+    "透明PNG": "object_segmentation",
+    transparent_png: "object_segmentation",
+};
+const NANO_BANANA3_FEATURE_CONFIG = {
+    standard: {
+        sizeValues: NANO_BANANA3_SIZES,
+        defaultSize: "2K",
+        showPrompt: true,
+        showRatio: true,
+        showSize: true,
+        allowCustomSize: true,
+        showThinking: true,
+        showBackground: true,
+        showOutputFormat: true,
+        showSearch: true,
+    },
+    layer_decomposition: {
+        sizeValues: NANO_BANANA3_SIZES,
+        defaultSize: "2K",
+        showPrompt: true,
+        showRatio: true,
+        showSize: true,
+        allowCustomSize: true,
+        showThinking: true,
+        showBackground: false,
+        showOutputFormat: false,
+        showSearch: true,
+        forced: { background: "auto", output_format: "png" },
+    },
+    object_segmentation: {
+        sizeValues: NANO_BANANA3_SIZES,
+        defaultSize: "2K",
+        showPrompt: true,
+        showRatio: true,
+        showSize: true,
+        allowCustomSize: true,
+        showThinking: true,
+        showBackground: false,
+        showOutputFormat: false,
+        showSearch: true,
+        forced: { background: "transparent", output_format: "png" },
+    },
+    search_grounded: {
+        sizeValues: NANO_BANANA3_SIZES,
+        defaultSize: "2K",
+        showPrompt: true,
+        showRatio: true,
+        showSize: true,
+        allowCustomSize: true,
+        showThinking: true,
+        showBackground: true,
+        showOutputFormat: true,
+        showSearch: false,
+        forced: { use_search: true },
+    },
+    direct_upscale: {
+        sizeValues: NANO_BANANA3_UPSCALE_SIZES,
+        defaultSize: "4K",
+        showPrompt: false,
+        showRatio: false,
+        showSize: true,
+        allowCustomSize: false,
+        showThinking: false,
+        showBackground: false,
+        showOutputFormat: false,
+        showSearch: false,
+        forced: { background: "auto", output_format: "png", use_search: false },
+    },
+};
+
+function normalizeNanoBanana3Mode(value) {
+    if (NANO_BANANA3_FEATURE_CONFIG[value]) return value;
+    return NANO_BANANA3_FEATURE_MODE_BY_LABEL[value] || "standard";
+}
 const IMAGE_RATIOS_BY_PLATFORM = {
     "banana-pro": BANANA_PRO_RATIOS,
     "banana-2": BANANA2_RATIOS,
+    "banana-3": NANO_BANANA3_RATIOS,
     "gpt-image2": GPT_IMAGE2_RATIOS,
     "gpt-image2.5": GPT_IMAGE2_RATIOS,
 };
@@ -156,6 +295,243 @@ function applyFixedImage25Widgets(node, preferredSize) {
     }
 }
 
+function applyBananaOnlyWidgets(node, preferredSize) {
+    if (node.comfyClass !== "RelayBanana2ImageGenerator") return false;
+    // 香蕉节点固定为 image 任务、固定走 cn.llai.xin 的 v1beta/models，模型已覆盖
+    // 平台全部型号。这四行不在节点上显示，但字段和值都保留，已保存的工作流执行
+    // 时仍按原值提交（api_base 会被后端纠正为 cn.llai.xin）。
+    let changed = false;
+    for (const name of ["task_type", "platform", "api_format", "api_base"]) {
+        const widget = node.widgets?.find(w => w.name === name);
+        if (!widget || isWidgetHidden(widget)) continue;
+        hideWidget(widget);
+        changed = true;
+    }
+    // api_base 只保留 cn.llai.xin；旧工作流里存的其它地址直接纠正
+    const apiBaseW = node.widgets?.find(w => w.name === "api_base");
+    if (apiBaseW) {
+        if (!sameValues(apiBaseW.options?.values, BANANA_FIXED_API_BASE)) {
+            apiBaseW.options.values = BANANA_FIXED_API_BASE.slice();
+            changed = true;
+        }
+        if (!BANANA_FIXED_API_BASE.includes(apiBaseW.value)) {
+            apiBaseW.value = BANANA_FIXED_API_BASE[0];
+            changed = true;
+        }
+    }
+    if (changed) {
+        preserveNodeSize(node, preferredSize);
+        app.graph.setDirtyCanvas(true);
+    }
+    return changed;
+}
+
+function ensureNanoBanana3ModeButtons(node) {
+    const original = node.widgets?.find(w => w.name === "feature_mode");
+    if (!original || original._llaiModeButtons || typeof node.addDOMWidget !== "function") return original;
+
+    const root = document.createElement("div");
+    root.setAttribute("role", "radiogroup");
+    root.setAttribute("aria-label", "功能模式");
+    root.style.cssText = "display:flex;flex-direction:column;gap:6px;width:100%;min-width:0;height:100%;box-sizing:border-box;font:12px sans-serif;letter-spacing:0;color:var(--input-text,#ddd);";
+    const title = document.createElement("div");
+    title.textContent = "功能模式";
+    title.style.cssText = "height:16px;flex:none;line-height:16px;color:var(--descrip-text,#aaa);";
+    const grid = document.createElement("div");
+    grid.style.cssText = "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,32px);gap:6px;min-width:0;";
+    root.append(title, grid);
+    let value = NANO_BANANA3_FEATURE_MODE_LABELS[normalizeNanoBanana3Mode(original.value)];
+    const buttons = NANO_BANANA3_FEATURE_MODE_VALUES.map(label => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.setAttribute("role", "radio");
+        button.style.cssText = "width:100%;min-width:0;height:32px;box-sizing:border-box;border:1px solid var(--border-color,#555);border-radius:4px;padding:2px 4px;font:inherit;line-height:14px;letter-spacing:0;overflow-wrap:anywhere;cursor:pointer;";
+        grid.append(button);
+        return button;
+    });
+    function sync() {
+        for (const button of buttons) {
+            const selected = button.textContent === value;
+            button.setAttribute("aria-checked", String(selected));
+            button.tabIndex = selected ? 0 : -1;
+            button.style.background = selected ? "#254d6a" : "var(--comfy-input-bg,#292929)";
+            button.style.borderColor = selected ? "#86bce5" : "var(--border-color,#555)";
+            button.style.color = selected ? "#fff" : "var(--input-text,#ddd)";
+        }
+    }
+    function syncWidth(currentWidget) {
+        const margin = currentWidget?.margin ?? 10;
+        root.style.maxWidth = `${Math.max(0, node.size[0] - 2 * margin)}px`;
+    }
+    const index = node.widgets.indexOf(original);
+    const widget = node.addDOMWidget("feature_mode", "LLAI_NANO_BANANA3_MODES", root, {
+        ...original.options,
+        serialize: true,
+        hideOnZoom: false,
+        getMinHeight: () => 104,
+        getMaxHeight: () => 104,
+        getHeight: () => 104,
+        getValue: () => value,
+        setValue(next) {
+            value = NANO_BANANA3_FEATURE_MODE_LABELS[normalizeNanoBanana3Mode(next)];
+            sync();
+        },
+        onDraw: syncWidth,
+        afterResize() { syncWidth(this); },
+    });
+    // Replace the combo in place: saved widget values keep their original indices.
+    node.widgets.splice(node.widgets.indexOf(widget), 1);
+    node.widgets.splice(index, 1, widget);
+    widget.callback = original.callback;
+    widget._llaiModeButtons = { root, buttons };
+    function select(label) {
+        if (widget.value === label || widget.computedDisabled || widget.options.read_only) return;
+        const previous = widget.value;
+        node.graph?.beforeChange?.();
+        widget.options.setValue(label);
+        widget.callback?.call(widget, label);
+        applyNanoBanana3Widgets(node, Array.isArray(node.size) ? [...node.size] : null);
+        node.onWidgetChanged?.(widget.name, label, previous, widget);
+        node.graph?.afterChange?.();
+        app.graph.setDirtyCanvas(true);
+    }
+    for (const [index, button] of buttons.entries()) {
+        button.addEventListener("click", () => select(button.textContent));
+        button.addEventListener("keydown", event => {
+            const offset = { ArrowRight: 1, ArrowDown: 3, ArrowLeft: -1, ArrowUp: -3 }[event.key];
+            if (offset === undefined && event.key !== "Home" && event.key !== "End") return;
+            event.preventDefault();
+            const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+                : (index + offset + buttons.length) % buttons.length;
+            select(buttons[next].textContent);
+            buttons[next].focus();
+        });
+    }
+    for (const type of ["pointerdown", "mousedown", "click", "keydown", "wheel"]) {
+        root.addEventListener(type, event => event.stopPropagation());
+    }
+    sync();
+    syncWidth(widget);
+    return widget;
+}
+
+function applyNanoBanana3Widgets(node, preferredSize) {
+    if (node.comfyClass !== "LLGeminiNanoBanana3") return false;
+
+    const modeW = ensureNanoBanana3ModeButtons(node);
+    let changed = false;
+    if (modeW) {
+        if (modeW.label !== "功能模式") {
+            modeW.label = "功能模式";
+            changed = true;
+        }
+        if (!sameValues(modeW.options?.values, NANO_BANANA3_FEATURE_MODE_VALUES)) {
+            modeW.options.values = NANO_BANANA3_FEATURE_MODE_VALUES.slice();
+            changed = true;
+        }
+    }
+    const mode = normalizeNanoBanana3Mode(modeW?.value);
+    const modeLabel = NANO_BANANA3_FEATURE_MODE_LABELS[mode] || NANO_BANANA3_FEATURE_MODE_LABELS.standard;
+    if (modeW && modeW.value !== modeLabel) {
+        modeW.value = modeLabel;
+        changed = true;
+    }
+    const config = NANO_BANANA3_FEATURE_CONFIG[mode] || NANO_BANANA3_FEATURE_CONFIG.standard;
+
+    const promptW = node.widgets?.find(w => w.name === "prompt");
+    if (promptW?.inputEl && !promptW._llaiPromptMinHeight) {
+        promptW._llaiDefaultPlaceholder = promptW.inputEl.placeholder ?? "";
+        const originalMinHeight = promptW.options.getMinHeight;
+        // Extra controls in standard mode must not consume the text area's minimum height.
+        promptW.options.getMinHeight = function () {
+            return Math.max(140, Number(originalMinHeight?.call(this)) || 0);
+        };
+        promptW._llaiPromptMinHeight = true;
+        changed = true;
+    }
+    if (promptW?.inputEl) {
+        const placeholder = mode === "layer_decomposition"
+            ? "请输入需要分层的内容，比如：分5层..."
+            : mode === "object_segmentation"
+                ? "请输入需要抠图的元素，比如：提取图片里的人物主体..."
+                : mode === "search_grounded"
+                    ? "请输入需要联网生图的内容，比如：根据今天上海市天气生成一张天气出行海报..."
+                    : promptW._llaiDefaultPlaceholder;
+        if (promptW.inputEl.placeholder !== placeholder) promptW.inputEl.placeholder = placeholder;
+    }
+
+    const ratioW = node.widgets?.find(w => w.name === "ratio");
+    if (ratioW) {
+        if (!sameValues(ratioW.options?.values, NANO_BANANA3_RATIOS)) {
+            ratioW.options.values = NANO_BANANA3_RATIOS.slice();
+            changed = true;
+        }
+        if (!NANO_BANANA3_RATIOS.includes(ratioW.value)) {
+            ratioW.value = "1:1";
+            changed = true;
+        }
+    }
+
+    const sizeW = node.widgets?.find(w => w.name === "size");
+    if (sizeW) {
+        const values = config.sizeValues || NANO_BANANA3_SIZES;
+        const defaultSize = config.defaultSize || "2K";
+        if (!sameValues(sizeW.options?.values, values)) {
+            sizeW.options.values = values.slice();
+            changed = true;
+        }
+        if (!values.includes(sizeW.value)) {
+            sizeW.value = values.includes(defaultSize) ? defaultSize : values[0];
+            changed = true;
+        }
+    }
+
+    for (const [name, value] of Object.entries(config.forced || {})) {
+        changed = setWidgetValue(node, name, value) || changed;
+    }
+
+    const showCustomSize = !!config.allowCustomSize && sizeW?.value === NANO_BANANA3_CUSTOM_SIZE;
+    const visibility = {
+        prompt: config.showPrompt,
+        ratio: config.showRatio,
+        size: config.showSize,
+        custom_width: showCustomSize,
+        custom_height: showCustomSize,
+        thinking_level: config.showThinking,
+        background: config.showBackground,
+        output_format: config.showOutputFormat,
+        use_search: config.showSearch,
+        search_type: false,
+    };
+    for (const [name, shouldShow] of Object.entries(visibility)) {
+        const widget = node.widgets?.find(w => w.name === name);
+        if (!widget) continue;
+        if (shouldShow && isWidgetHidden(widget)) {
+            showWidget(widget);
+            changed = true;
+        }
+        if (!shouldShow && !isWidgetHidden(widget)) {
+            hideWidget(widget);
+            changed = true;
+        }
+    }
+
+    // Older workflows may still carry the retired mask input.
+    const maskInput = node.inputs?.find(input => input.name === "mask");
+    if (maskInput && !maskInput._hidden) {
+        maskInput._hidden = true;
+        maskInput.type = -1;
+        changed = true;
+    }
+
+    if (changed) {
+        preserveNodeSize(node, preferredSize);
+        app.graph.setDirtyCanvas(true);
+    }
+    return changed;
+}
+
 function applyPlatformOnlyWidgets(node, platform) {
     const showGptOnly = ["gpt-image2", "gpt-image2.5"].includes(platform);
     let changed = false;
@@ -192,6 +568,8 @@ function applyPlatform(node, platform, preferredSize, options = {}) {
     const maxImg = ["gpt-image2", "gpt-image2.5"].includes(platform)
         ? GPT_IMAGE2_MAX_IMAGES
         : (platform === "banana-2" ? FLASH_MAX_IMAGES : PRO_MAX_IMAGES);
+    const isBananaNode = node.comfyClass === "RelayBanana2ImageGenerator";
+    const modelW = node.widgets?.find(w => w.name === "model");
     let changed = false;
 
     changed = applyPlatformOnlyWidgets(node, platform) || changed;
@@ -222,32 +600,45 @@ function applyPlatform(node, platform, preferredSize, options = {}) {
         }
     }
 
+    // 先定模型（香蕉节点始终展示平台全部香蕉模型），再按该模型的能力排 ratio / size
+    if (modelW) {
+        // 香蕉节点不做家族过滤：模型下拉始终是完整清单，平台只作快捷切换
+        const values = isBananaNode ? BANANA_MODEL_IDS : MODEL_VALUES_BY_PLATFORM[platform];
+        const desired = isBananaNode ? null : MODEL_BY_PLATFORM[platform];
+        if (values && !sameValues(modelW.options?.values, values)) {
+            modelW.options.values = values;
+            changed = true;
+        }
+        if (values && !values.includes(modelW.value)) {
+            modelW.value = isBananaNode
+                ? (BANANA_PLATFORM_DEFAULT_MODEL[platform] || values[0])
+                : values[0];
+            changed = true;
+        } else if (desired && node.comfyClass !== "LLGPTImage25Generator" && modelW.value !== desired) {
+            modelW.value = desired;
+            changed = true;
+        }
+    }
+
+    // 香蕉节点：画幅/分辨率由"具体模型"决定，而不是只看平台
+    const bananaProfile = isBananaNode
+        ? (BANANA_MODEL_PROFILES[modelW?.value] || BANANA_MODEL_PROFILES[BANANA_MODEL_IDS[0]])
+        : null;
+
     const ratioW = node.widgets?.find(w => w.name === "ratio");
     if (ratioW) {
-        const values = IMAGE_RATIOS_BY_PLATFORM[platform] || IMAGE_RATIOS_BASE;
+        const values = bananaProfile
+            ? bananaProfile.ratios
+            : (IMAGE_RATIOS_BY_PLATFORM[platform] || IMAGE_RATIOS_BASE);
         if (!sameValues(ratioW.options?.values, values)) {
             ratioW.options.values = values;
             changed = true;
         }
         if (!values.includes(ratioW.value)) {
-            ratioW.value = values[0];
-            changed = true;
-        }
-    }
-
-    const modelW = node.widgets?.find(w => w.name === "model");
-    if (modelW) {
-        const values = MODEL_VALUES_BY_PLATFORM[platform];
-        const desired = MODEL_BY_PLATFORM[platform];
-        if (values && !sameValues(modelW.options?.values, values)) {
-            modelW.options.values = values;
-            changed = true;
-        }
-        if (desired && node.comfyClass !== "LLGPTImage25Generator" && modelW.value !== desired) {
-            modelW.value = desired;
-            changed = true;
-        } else if (values && !values.includes(modelW.value)) {
-            modelW.value = values[0];
+            // 香蕉系回落到 1:1；其它平台保持原来的首项（如 gpt-image2 的 auto）
+            ratioW.value = bananaProfile
+                ? (values.includes("1:1") ? "1:1" : values[0])
+                : values[0];
             changed = true;
         }
     }
@@ -270,17 +661,18 @@ function applyPlatform(node, platform, preferredSize, options = {}) {
     const sizeW = node.widgets?.find(w => w.name === "size");
     if (sizeW) {
         const isGpt = ["gpt-image2", "gpt-image2.5"].includes(platform);
-        const values = isGpt ? GPT_IMAGE2_SIZES : DEFAULT_IMAGE_SIZES;
-        // 各平台的默认档位：gpt-image2 只有 1K；banana-pro / banana-2 默认 2K
-        const defaultSize = "2K";
+        const values = bananaProfile
+            ? bananaProfile.sizes
+            : (isGpt ? GPT_IMAGE2_SIZES : DEFAULT_IMAGE_SIZES);
+        // 各平台的默认档位：gpt-image2 / banana 系默认 2K；只支持 1K 的模型回落 1K
+        const defaultSize = values.includes("2K") ? "2K" : values[0];
         const listChanged = !sameValues(sizeW.options?.values, values);
         if (listChanged) {
             sizeW.options.values = values;
             changed = true;
         }
-        // 列表变了（= 真正切换了 gpt-image2 ↔ banana 系）或者当前值不在新列表里，
-        // 都按目标平台的默认档位重置；banana-pro ↔ banana-2 之间切换列表不变，
-        // 用户手选的 1K / 2K / 4K 会被保留
+        // 列表变了（例如切换到只出 1K 的 Lite）或当前值不在新列表里，都回落默认档位；
+        // 能力相同的模型之间切换列表不变，用户手选的 1K / 2K / 4K 会被保留
         if (listChanged || !values.includes(sizeW.value)) {
             if (sizeW.value !== defaultSize) {
                 sizeW.value = defaultSize;
@@ -301,6 +693,20 @@ function applyPlatform(node, platform, preferredSize, options = {}) {
     }
 }
 
+function applyBananaPlatformModel(node, platform, preferredSize) {
+    // 香蕉节点的模型下拉始终是完整清单；切换平台时仅当当前模型不属于
+    // 该平台的家族，才跳到该平台的默认模型（比如 2.1 → Pro 默认）。
+    const family = BANANA_MODELS_BY_PLATFORM[platform] || BANANA_MODEL_IDS;
+    const modelWidget = node.widgets?.find(w => w.name === "model");
+    if (modelWidget) {
+        modelWidget.options.values = BANANA_MODEL_IDS;
+        if (!family.includes(modelWidget.value)) {
+            modelWidget.value = BANANA_PLATFORM_DEFAULT_MODEL[platform] || family[0];
+        }
+    }
+    applyPlatform(node, platform, preferredSize);
+}
+
 app.registerExtension({
     name: "RelayAPI.ImageGenerator",
 
@@ -309,6 +715,7 @@ app.registerExtension({
             "RelayImageGenerator",
             "RelayGPTImage2Generator",
             "RelayBanana2ImageGenerator",
+            "LLGeminiNanoBanana3",
             "LLGPTImage25Generator",
         ].includes(node.comfyClass);
         if (!isImageNode) return;
@@ -322,17 +729,19 @@ app.registerExtension({
         applyPlatform(node, initialPlatform, initialPreferredSize);
         applyDeprecatedWidgets(node, initialPreferredSize);
         applyFixedImage25Widgets(node, initialPreferredSize);
+        applyBananaOnlyWidgets(node, initialPreferredSize);
+        applyNanoBanana3Widgets(node, initialPreferredSize);
 
         if (node.comfyClass !== "RelayImageGenerator") {
             const apiBaseW = node.widgets?.find(w => w.name === "api_base");
             // Keep the API base visible so users can choose between the LLAI relay sites.
             // The Volcengine/Ark node is separate and is not handled by this extension.
-            if (apiBaseW && node.comfyClass !== "RelayGPTImage2Generator" && node.comfyClass !== "RelayBanana2ImageGenerator" && node.comfyClass !== "LLGPTImage25Generator") {
+            if (apiBaseW && node.comfyClass !== "RelayGPTImage2Generator" && node.comfyClass !== "RelayBanana2ImageGenerator" && node.comfyClass !== "LLGeminiNanoBanana3" && node.comfyClass !== "LLGPTImage25Generator") {
                 hideWidget(apiBaseW);
             }
             const formatW = node.widgets?.find(w => w.name === "api_format");
             if (formatW) {
-                formatW.options.values = [node.comfyClass === "RelayBanana2ImageGenerator" ? "v1beta/models" : "v1/images"];
+                formatW.options.values = [node.comfyClass === "RelayBanana2ImageGenerator" || node.comfyClass === "LLGeminiNanoBanana3" ? "v1beta/models" : "v1/images"];
                 formatW.value = formatW.options.values[0];
             }
             const modelW = node.widgets?.find(w => w.name === "model");
@@ -345,6 +754,17 @@ app.registerExtension({
                     app.graph.setDirtyCanvas(true);
                 };
             }
+            if (modelW && node.comfyClass === "RelayBanana2ImageGenerator") {
+                // 换模型就按该模型的能力重排 ratio / size（Lite 只有 1K 等）
+                const originalModelCb = modelW.callback;
+                modelW.callback = function (value) {
+                    if (originalModelCb) originalModelCb.call(this, value);
+                    const preferredSize = Array.isArray(node.size) ? [...node.size] : null;
+                    const platformW = node.widgets?.find(w => w.name === "platform");
+                    applyPlatform(node, platformW?.value || "banana-2", preferredSize);
+                    app.graph.setDirtyCanvas(true);
+                };
+            }
             const platformW = node.widgets?.find(w => w.name === "platform");
             if (platformW && node.comfyClass === "RelayBanana2ImageGenerator") {
                 const originalPlatformCb = platformW.callback;
@@ -352,9 +772,32 @@ app.registerExtension({
                     if (originalPlatformCb) originalPlatformCb.call(this, value);
                     const preferredSize = Array.isArray(node.size) ? [...node.size] : null;
                     node._lastPlatform = value;
-                    applyPlatform(node, value, preferredSize);
+                    applyBananaPlatformModel(node, value, preferredSize);
                     app.graph.setDirtyCanvas(true);
                 };
+            }
+            const featureModeW = node.widgets?.find(w => w.name === "feature_mode");
+            if (featureModeW && node.comfyClass === "LLGeminiNanoBanana3") {
+                const originalFeatureModeCb = featureModeW.callback;
+                featureModeW.callback = function (value) {
+                    if (originalFeatureModeCb) originalFeatureModeCb.call(this, value);
+                    const preferredSize = Array.isArray(node.size) ? [...node.size] : null;
+                    applyNanoBanana3Widgets(node, preferredSize);
+                    app.graph.setDirtyCanvas(true);
+                };
+            }
+            if (node.comfyClass === "LLGeminiNanoBanana3") {
+                for (const widgetName of ["size", "use_search"]) {
+                    const modeSensitiveW = node.widgets?.find(w => w.name === widgetName);
+                    if (!modeSensitiveW) continue;
+                    const originalModeSensitiveCb = modeSensitiveW.callback;
+                    modeSensitiveW.callback = function (value) {
+                        if (originalModeSensitiveCb) originalModeSensitiveCb.call(this, value);
+                        const preferredSize = Array.isArray(node.size) ? [...node.size] : null;
+                        applyNanoBanana3Widgets(node, preferredSize);
+                        app.graph.setDirtyCanvas(true);
+                    };
+                }
             }
             const apikeyW = node.widgets?.find(w => w.name === "apikey");
             if (apikeyW?.inputEl) {
@@ -380,6 +823,8 @@ app.registerExtension({
             }
 
             applyFixedImage25Widgets(node, preferredSize);
+            applyBananaOnlyWidgets(node, preferredSize);
+            applyNanoBanana3Widgets(node, preferredSize);
 
             const hasImg = hasImageConnected(node);
             if (hasImg !== node._lastHasImage) {
