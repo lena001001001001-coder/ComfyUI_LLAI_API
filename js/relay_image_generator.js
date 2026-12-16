@@ -109,8 +109,8 @@ const NANO_BANANA3_FEATURE_CONFIG = {
         showThinking: true,
         showBackground: false,
         showOutputFormat: false,
-        showSearch: true,
-        forced: { background: "auto", output_format: "png" },
+        showSearch: false,
+        forced: { background: "auto", output_format: "png", use_search: false },
     },
     object_segmentation: {
         sizeValues: NANO_BANANA3_SIZES,
@@ -339,7 +339,33 @@ function ensureNanoBanana3ModeButtons(node) {
     title.style.cssText = "height:16px;flex:none;line-height:16px;color:var(--descrip-text,#aaa);";
     const grid = document.createElement("div");
     grid.style.cssText = "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,32px);gap:6px;min-width:0;";
-    root.append(title, grid);
+    const status = document.createElement("div");
+    status.setAttribute("role", "status");
+    status.hidden = true;
+    status.style.cssText = "height:28px;flex:none;line-height:14px;font-size:11px;overflow-wrap:anywhere;";
+    const layerRow = document.createElement("div");
+    layerRow.setAttribute("role", "radiogroup");
+    layerRow.setAttribute("aria-label", "分层数量（含背景）");
+    layerRow.hidden = true;
+    layerRow.style.cssText = "min-width:0;height:32px;flex:none;";
+    const layerLayout = document.createElement("div");
+    layerLayout.style.cssText = "display:grid;grid-template-columns:52px repeat(4,minmax(0,1fr));gap:4px;align-items:center;height:32px;min-width:0;";
+    const layerLabel = document.createElement("span");
+    layerLabel.textContent = "分层数量";
+    layerLabel.title = "含背景层，共 3～6 层";
+    layerLayout.append(layerLabel);
+    layerRow.append(layerLayout);
+    const layerButtons = [3, 4, 5, 6].map(count => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = String(count);
+        button.title = `${count} 层（含背景层）`;
+        button.setAttribute("role", "radio");
+        button.style.cssText = "width:100%;min-width:0;height:32px;box-sizing:border-box;border:1px solid var(--border-color,#555);border-radius:4px;padding:2px;font:inherit;cursor:pointer;";
+        layerLayout.append(button);
+        return button;
+    });
+    root.append(title, grid, layerRow, status);
     let value = NANO_BANANA3_FEATURE_MODE_LABELS[normalizeNanoBanana3Mode(original.value)];
     const buttons = NANO_BANANA3_FEATURE_MODE_VALUES.map(label => {
         const button = document.createElement("button");
@@ -362,6 +388,7 @@ function ensureNanoBanana3ModeButtons(node) {
     }
     function syncWidth(currentWidget) {
         const margin = currentWidget?.margin ?? 10;
+        if (currentWidget && currentWidget.width !== node.size[0]) currentWidget.width = node.size[0];
         root.style.maxWidth = `${Math.max(0, node.size[0] - 2 * margin)}px`;
     }
     const index = node.widgets.indexOf(original);
@@ -369,9 +396,9 @@ function ensureNanoBanana3ModeButtons(node) {
         ...original.options,
         serialize: true,
         hideOnZoom: false,
-        getMinHeight: () => 104,
-        getMaxHeight: () => 104,
-        getHeight: () => 104,
+        getMinHeight: () => 104 + (layerRow.hidden ? 0 : 42) + (status.hidden ? 0 : 34),
+        getMaxHeight: () => 104 + (layerRow.hidden ? 0 : 42) + (status.hidden ? 0 : 34),
+        getHeight: () => 104 + (layerRow.hidden ? 0 : 42) + (status.hidden ? 0 : 34),
         getValue: () => value,
         setValue(next) {
             value = NANO_BANANA3_FEATURE_MODE_LABELS[normalizeNanoBanana3Mode(next)];
@@ -384,11 +411,38 @@ function ensureNanoBanana3ModeButtons(node) {
     node.widgets.splice(node.widgets.indexOf(widget), 1);
     node.widgets.splice(index, 1, widget);
     widget.callback = original.callback;
-    widget._llaiModeButtons = { root, buttons };
+    widget._llaiModeButtons = { root, buttons, status, layerRow, layerButtons };
+    for (const [index, button] of layerButtons.entries()) {
+        function chooseLayer() {
+            const countW = node.widgets?.find(w => w.name === "layer_count");
+            if (!countW || countW.computedDisabled || countW.options?.read_only || widget.computedDisabled) return;
+            const count = Number(button.textContent);
+            if (Number(countW.value) === count) return;
+            const previous = countW.value;
+            node.graph?.beforeChange?.();
+            node._llaiLayerResult = null;
+            countW.value = count;
+            countW.callback?.call(countW, count);
+            node.onWidgetChanged?.(countW.name, count, previous, countW);
+            applyNanoBanana3Widgets(node, [...node.size]);
+            node.graph?.afterChange?.();
+            app.graph.setDirtyCanvas(true);
+        }
+        button.addEventListener("click", chooseLayer);
+        button.addEventListener("keydown", event => {
+            const offset = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+            if (offset === undefined && event.key !== "Home" && event.key !== "End") return;
+            event.preventDefault();
+            const next = event.key === "Home" ? 0 : event.key === "End" ? 3 : (index + offset + 4) % 4;
+            layerButtons[next].click();
+            layerButtons[next].focus();
+        });
+    }
     function select(label) {
         if (widget.value === label || widget.computedDisabled || widget.options.read_only) return;
         const previous = widget.value;
         node.graph?.beforeChange?.();
+        node._llaiLayerResult = null;
         widget.options.setValue(label);
         widget.callback?.call(widget, label);
         applyNanoBanana3Widgets(node, Array.isArray(node.size) ? [...node.size] : null);
@@ -421,6 +475,21 @@ function applyNanoBanana3Widgets(node, preferredSize) {
 
     const modeW = ensureNanoBanana3ModeButtons(node);
     let changed = false;
+    const apiBaseW = node.widgets?.find(w => w.name === "api_base");
+    if (apiBaseW) {
+        if (!sameValues(apiBaseW.options?.values, BANANA_FIXED_API_BASE)) {
+            apiBaseW.options.values = BANANA_FIXED_API_BASE.slice();
+            changed = true;
+        }
+        if (apiBaseW.value !== BANANA_FIXED_API_BASE[0]) {
+            apiBaseW.value = BANANA_FIXED_API_BASE[0];
+            changed = true;
+        }
+        if (isWidgetHidden(apiBaseW)) {
+            showWidget(apiBaseW);
+            changed = true;
+        }
+    }
     if (modeW) {
         if (modeW.label !== "功能模式") {
             modeW.label = "功能模式";
@@ -438,6 +507,44 @@ function applyNanoBanana3Widgets(node, preferredSize) {
         changed = true;
     }
     const config = NANO_BANANA3_FEATURE_CONFIG[mode] || NANO_BANANA3_FEATURE_CONFIG.standard;
+
+    const layerCountW = node.widgets?.find(w => w.name === "layer_count");
+    if (layerCountW && layerCountW.label !== "分层数量（含背景）") {
+        layerCountW.label = "分层数量（含背景）";
+        changed = true;
+    }
+    const countUI = modeW?._llaiModeButtons;
+    if (countUI) {
+        const showLayerRow = mode === "layer_decomposition" && !!layerCountW;
+        if (countUI.layerRow.hidden === showLayerRow) {
+            countUI.layerRow.hidden = !showLayerRow;
+            changed = true;
+        }
+        for (const button of countUI.layerButtons) {
+            const selected = Number(button.textContent) === Number(layerCountW?.value);
+            button.setAttribute("aria-checked", String(selected));
+            button.tabIndex = selected ? 0 : -1;
+            button.style.background = selected ? "#254d6a" : "var(--comfy-input-bg,#292929)";
+            button.style.borderColor = selected ? "#86bce5" : "var(--border-color,#555)";
+            button.style.color = selected ? "#fff" : "var(--input-text,#ddd)";
+        }
+    }
+    const status = modeW?._llaiModeButtons?.status;
+    if (status) {
+        const result = node._llaiLayerResult;
+        const showStatus = mode === "layer_decomposition" && !!result
+            && (!layerCountW || Number(layerCountW.value) === result.requested);
+        const text = showStatus ? (result.matched
+            ? `分层完成：${result.actual} / ${result.requested} 层`
+            : `层数不符：要求 ${result.requested} 层，实际 ${result.actual} 层`) : "";
+        if (status.hidden === showStatus || status.textContent !== text) {
+            status.hidden = !showStatus;
+            status.textContent = text;
+            status.title = showStatus ? result.message : "";
+            status.style.color = result?.matched ? "#99d6b7" : "#f0bf77";
+            changed = true;
+        }
+    }
 
     const promptW = node.widgets?.find(w => w.name === "prompt");
     if (promptW?.inputEl && !promptW._llaiPromptMinHeight) {
@@ -503,6 +610,7 @@ function applyNanoBanana3Widgets(node, preferredSize) {
         output_format: config.showOutputFormat,
         use_search: config.showSearch,
         search_type: false,
+        layer_count: mode === "layer_decomposition" && !countUI,
     };
     for (const [name, shouldShow] of Object.entries(visibility)) {
         const widget = node.widgets?.find(w => w.name === name);
@@ -787,12 +895,19 @@ app.registerExtension({
                 };
             }
             if (node.comfyClass === "LLGeminiNanoBanana3") {
-                for (const widgetName of ["size", "use_search"]) {
+                const originalExecuted = node.onExecuted;
+                node.onExecuted = function (message) {
+                    originalExecuted?.apply(this, arguments);
+                    this._llaiLayerResult = message?.llai_layer_count?.[0] || null;
+                    applyNanoBanana3Widgets(this, Array.isArray(this.size) ? [...this.size] : null);
+                };
+                for (const widgetName of ["size", "use_search", "layer_count"]) {
                     const modeSensitiveW = node.widgets?.find(w => w.name === widgetName);
                     if (!modeSensitiveW) continue;
                     const originalModeSensitiveCb = modeSensitiveW.callback;
                     modeSensitiveW.callback = function (value) {
                         if (originalModeSensitiveCb) originalModeSensitiveCb.call(this, value);
+                        if (widgetName === "layer_count") node._llaiLayerResult = null;
                         const preferredSize = Array.isArray(node.size) ? [...node.size] : null;
                         applyNanoBanana3Widgets(node, preferredSize);
                         app.graph.setDirtyCanvas(true);

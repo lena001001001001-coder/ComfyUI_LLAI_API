@@ -14,6 +14,7 @@ class Element {
     setAttribute(name, value) { this.attributes[name] = value; }
     addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn); }
     focus() { this.focused = true; }
+    click() { this.fire("click"); }
     fire(name, key) {
         const event = { key, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
         for (const fn of this.listeners[name] || []) fn(event);
@@ -40,10 +41,10 @@ class Node {
         this.inputs = [];
         this.changes = [];
         const values = {
-            apikey: "", prompt: "poster", feature_mode: mode, ratio: "16:9", size: "8K",
+            apikey: "", prompt: "poster", feature_mode: mode, ratio: "16:9", size: "8K", api_base: "https://cn.llai.xin",
             custom_width: 1024, custom_height: 1024, thinking_level: "high",
             background: "auto", output_format: "auto", response_format: "url", use_search: false,
-            search_type: "网页搜索", timeout: 900,
+            search_type: "网页搜索", timeout: 900, layer_count: 4,
         };
         this.widgets = Object.entries(values).map(([name, value]) => ({ name, value, type: "combo", options: {} }));
         this.find("prompt").type = "customtext";
@@ -81,6 +82,8 @@ assert.equal(modeWidget.options.serialize, true);
 assert.equal(modeWidget.options.hideOnZoom, false);
 assert.equal(modeWidget.options.getMinHeight(), modeWidget.options.getMaxHeight());
 assert.equal(root.attributes.role, "radiogroup");
+assert.notEqual(node.find("api_base").hidden, true, "keep the fixed API base visible at the bottom");
+assert.deepEqual(Array.from(node.find("api_base").options.values), ["https://cn.llai.xin"]);
 assert.deepEqual(Array.from(buttons, b => b.textContent), modes);
 const checked = () => Array.from(buttons).filter(b => b.attributes["aria-checked"] === "true");
 assert.equal(checked().length, 1);
@@ -94,6 +97,8 @@ for (const mode of modes.slice(1).concat(modes[0])) {
     const before = callbacks;
     button.fire("click");
     assert.equal(modeWidget.value, mode);
+    assert.equal(modeWidget._llaiModeButtons.layerRow.hidden, mode !== "图像分层");
+    assert.equal(node.find("layer_count").hidden, true, "save the numeric widget without displaying a duplicate row");
     assert.equal(callbacks, before + 1, "invoke the original change callback once");
     assert.equal(checked().length, 1);
     assert.equal(checked()[0], button);
@@ -145,9 +150,11 @@ for (const event of ["pointerdown", "mousedown", "click", "keydown", "wheel"]) {
 node.size[0] = 240;
 modeWidget.options.afterResize.call(modeWidget);
 assert.equal(root.style.maxWidth, "220px");
+assert.equal(modeWidget.width, 240);
 node.size[0] = 600;
 modeWidget.options.onDraw(modeWidget);
 assert.equal(root.style.maxWidth, "580px");
+assert.equal(modeWidget.width, 600);
 const other = new Node("生图", "UnrelatedNode");
 await extension.nodeCreated(other);
 assert.equal(other.find("feature_mode").type, "combo");
@@ -161,6 +168,37 @@ await extension.nodeCreated(taller);
 assert.equal(taller.find("prompt").options.getMinHeight(), 220);
 customMinimum = 260;
 assert.equal(taller.find("prompt").options.getMinHeight(), 260, "respect larger existing limits");
+
+const layering = new Node("图像分层");
+await extension.nodeCreated(layering);
+const layerUI = layering.find("feature_mode")._llaiModeButtons;
+assert.deepEqual(Array.from(layerUI.layerButtons, b => b.textContent), ["3", "4", "5", "6"]);
+assert.equal(layerUI.layerRow.hidden, false);
+assert.equal(layering.find("use_search").value, false);
+assert.equal(layering.find("use_search").hidden, true);
+for (const count of [3, 4, 5, 6]) {
+    layerUI.layerButtons[count - 3].fire("click");
+    assert.equal(layering.find("layer_count").value, count);
+    assert.equal(layering.widgets.at(-1).value, count, "append the new saved value after existing widget values");
+    assert.deepEqual(Array.from(layerUI.layerButtons).filter(b => b.attributes["aria-checked"] === "true")
+        .map(b => b.textContent), [String(count)]);
+}
+layerUI.layerButtons[3].fire("keydown", "Home");
+assert.equal(layering.find("layer_count").value, 3);
+layerUI.layerButtons[0].fire("keydown", "End");
+assert.equal(layering.find("layer_count").value, 6);
+layering.onExecuted({ llai_layer_count: [{ requested: 6, actual: 5, matched: false, message: "要求6层，实际5层" }] });
+assert.equal(layerUI.status.hidden, false);
+assert.match(layerUI.status.textContent, /要求 6 层，实际 5 层/);
+assert.equal(layering.find("feature_mode").options.getMinHeight(), 180);
+layerUI.layerButtons[1].fire("click");
+assert.equal(layerUI.status.hidden, true, "clear stale results after changing count");
+layering.onExecuted({ llai_layer_count: [{ requested: 4, actual: 4, matched: true, message: "4层" }] });
+assert.match(layerUI.status.textContent, /分层完成：4 \/ 4/);
+layerUI.buttons[0].fire("click");
+assert.equal(layerUI.layerRow.hidden, true);
+assert.equal(layerUI.status.hidden, true);
+assert.equal(layering.find("layer_count").value, 4);
 
 const emptyLayer = new Node("图像分层");
 emptyLayer.find("prompt").value = "";

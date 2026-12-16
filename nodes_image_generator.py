@@ -199,6 +199,8 @@ NANO_BANANA3_FEATURE_MODE_ALIASES = {
     "直接放大": "direct_upscale",
 }
 NANO_BANANA3_MAX_IMAGES = 14
+NANO_BANANA3_LAYER_COUNT_MIN = 3
+NANO_BANANA3_LAYER_COUNT_MAX = 6
 NANO_BANANA3_SEARCH_TYPES = ["网页搜索", "图片搜索", "网页+图片"]
 NANO_BANANA3_SEARCH_TYPE_ALIASES = {
     "网页搜索": {"webSearch": {}},
@@ -463,13 +465,25 @@ class RelayImageGenerator:
                                         background, output_format, response_format,
                                         use_search, timeout, images,
                                         custom_width=1024, custom_height=1024,
-                                        search_type="网页搜索"):
+                                        search_type="网页搜索", layer_count=None):
         if feature_mode in {"binary_mask_edit", "遮罩编辑", "svg_layering", "SVG图层"}:
             self._err("SVG图层和遮罩编辑功能已移除，请重新选择功能模式。")
         feature_mode = NANO_BANANA3_FEATURE_MODE_ALIASES.get(feature_mode, feature_mode)
         feature_mode = self._normalize_choice(
             "feature_mode", feature_mode, NANO_BANANA3_FEATURE_MODES, "standard"
         )
+        requested_layers = None
+        if feature_mode == "layer_decomposition":
+            background = "auto"
+            use_search = False
+            if layer_count is not None:
+                if isinstance(layer_count, bool) or not str(layer_count).isdigit():
+                    self._err("分层数量必须是 3～6 之间的整数，包含背景层。")
+                requested_layers = int(layer_count)
+                if not NANO_BANANA3_LAYER_COUNT_MIN <= requested_layers <= NANO_BANANA3_LAYER_COUNT_MAX:
+                    self._err("分层数量必须在 3～6 层之间，包含背景层。")
+                if not images:
+                    self._err("图像分层需要连接参考图，请将需要分层的图片连接到 image1。")
         if feature_mode == "transparent_png":
             background = "transparent"
             output_format = "png"
@@ -521,7 +535,7 @@ class RelayImageGenerator:
         else:
             request_timeout = max(request_timeout, 300)
 
-        return {
+        options = {
             "feature_mode": feature_mode,
             "ratio": ratio,
             "size": size,
@@ -533,11 +547,26 @@ class RelayImageGenerator:
             "search_types": self._normalize_nano_banana3_search_types(search_type),
             "timeout": request_timeout,
         }
+        if requested_layers is not None:
+            options["layer_count"] = requested_layers
+        return options
 
     def _nano_banana3_payload(self, prompt, ratio, size, images,
                               feature_mode, thinking_level, background,
                               output_format, response_format, use_search,
-                              search_types=None):
+                              search_types=None, layer_count=None):
+        if feature_mode == "layer_decomposition" and layer_count is not None:
+            # The documented API has no layer-count field; encode the count in the instruction.
+            prompt = (
+                f"Decompose the provided image into {layer_count} separate full-canvas registered "
+                "PNG layers in one response. Return the inpainted background as the first image, "
+                "followed by transparent RGBA foreground elements in z-order. Preserve the "
+                "original canvas dimensions and exact positions. "
+                f"{prompt or ''}\n"
+                f"Return exactly {layer_count} separate image parts in total, including the "
+                "background. This selected count takes precedence over a different count in "
+                "the user's text. Do not return a merged preview, contact sheet or duplicate layers."
+            )
         text_part = None
         if feature_mode != "direct_upscale" and prompt:
             text_part = {"text": prompt}
@@ -570,6 +599,8 @@ class RelayImageGenerator:
             image_config["imageSize"] = size
         if background != "auto":
             image_config["background"] = background.upper()
+        if feature_mode == "layer_decomposition" and layer_count is not None:
+            image_config["background"] = "AUTO"
         if output_format != "auto":
             image_config["imageOutputOptions"] = {
                 "mimeType": f"image/{output_format}",
@@ -580,7 +611,7 @@ class RelayImageGenerator:
             }
 
         generation_config = {
-            "responseModalities": ["TEXT", "IMAGE"],
+            "responseModalities": ["IMAGE"] if feature_mode == "layer_decomposition" and layer_count is not None else ["TEXT", "IMAGE"],
             "imageConfig": image_config,
         }
         if feature_mode != "direct_upscale":
@@ -588,6 +619,8 @@ class RelayImageGenerator:
                 "thinkingLevel": thinking_level.upper(),
                 "includeThoughts": False,
             }
+            if feature_mode == "layer_decomposition" and layer_count is not None:
+                generation_config["thinkingConfig"].pop("includeThoughts")
 
         payload = {
             "contents": [{"role": "user", "parts": parts}],
@@ -595,7 +628,7 @@ class RelayImageGenerator:
         }
         if response_format == "url":
             payload["response_format"] = "url"
-        if use_search and feature_mode != "direct_upscale":
+        if use_search and feature_mode not in {"direct_upscale", "layer_decomposition"}:
             search_types = search_types or {"webSearch": {}}
             payload["tools"] = [{"googleSearch": {"searchTypes": search_types}}]
 
@@ -607,12 +640,12 @@ class RelayImageGenerator:
                                output_format="auto", response_format="base64",
                                use_search=False, timeout=900,
                                custom_width=1024, custom_height=1024,
-                               search_type="网页搜索"):
+                               search_type="网页搜索", layer_count=None):
         options = self._normalize_nano_banana3_options(
             feature_mode, ratio, size, thinking_level, background,
             output_format, response_format, use_search, timeout, images,
             custom_width=custom_width, custom_height=custom_height,
-            search_type=search_type,
+            search_type=search_type, layer_count=layer_count,
         )
         paths = API_PATHS.get("image_v1beta/models", {})
         path_tpl = paths.get("generate", "/v1beta/models/{model}:generateContent")
@@ -622,7 +655,7 @@ class RelayImageGenerator:
             options["feature_mode"], options["thinking_level"],
             options["background"], options["output_format"],
             options["response_format"], options["use_search"],
-            search_types=options["search_types"],
+            search_types=options["search_types"], layer_count=options.get("layer_count"),
         )
 
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
@@ -1919,6 +1952,12 @@ class LLGeminiNanoBanana3(RelayImageGenerator):
         optional = {}
         for i in range(1, NANO_BANANA3_MAX_IMAGES + 1):
             optional[f"image{i}"] = ("IMAGE",)
+        # Append the new widget so old workflows keep their saved widget indices.
+        optional["layer_count"] = ("INT", {
+            "default": 4, "min": NANO_BANANA3_LAYER_COUNT_MIN,
+            "max": NANO_BANANA3_LAYER_COUNT_MAX, "step": 1,
+            "tooltip": "分层总数（含背景层），范围 3～6。以此数量为准；模型不保证严格遵循，返回数量会核对提示，不自动重试。",
+        })
 
         return {
             "required": {
@@ -1936,6 +1975,7 @@ class LLGeminiNanoBanana3(RelayImageGenerator):
                 "use_search": ("BOOLEAN", {"default": False}),
                 "search_type": (NANO_BANANA3_SEARCH_TYPES, {"default": "网页搜索"}),
                 "timeout": ("INT", {"default": 900, "min": 30, "max": 9999}),
+                "api_base": ([cls.FIXED_API_BASE], {"default": cls.FIXED_API_BASE, "tooltip": "当前节点固定使用此 API 地址"}),
             },
             "optional": optional,
             "hidden": {
@@ -1962,7 +2002,7 @@ class LLGeminiNanoBanana3(RelayImageGenerator):
                               custom_width, custom_height, thinking_level,
                               background, output_format, response_format,
                               use_search, search_type, timeout=900,
-                              unique_id=None, **kwargs):
+                              api_base=FIXED_API_BASE, unique_id=None, layer_count=4, **kwargs):
         api_key = self._get_saved_or_widget_key(apikey, unique_id)
         if not api_key:
             self._err("API key not found. Please set apikey on LL-gemini-nano-banana-3.")
@@ -1994,6 +2034,7 @@ class LLGeminiNanoBanana3(RelayImageGenerator):
             custom_width=custom_width,
             custom_height=custom_height,
             search_type=search_type,
+            layer_count=layer_count,
         )
 
         options = result.get("_nano_banana3_options", {})
@@ -2030,8 +2071,18 @@ class LLGeminiNanoBanana3(RelayImageGenerator):
             self._err(f"Nano Banana 3 返回了多张不同尺寸/通道的图片，无法合并为 IMAGE 批次: {exc}")
 
         pbar.update_absolute(100)
+        layer_status = None
+        if options.get("feature_mode") == "layer_decomposition" and options.get("layer_count") is not None:
+            requested = options["layer_count"]
+            actual = len(tensors)
+            matched = actual == requested
+            message = f"分层结果：要求 {requested} 层，实际返回 {actual} 层（含背景层）。"
+            if not matched:
+                message += "模型未遵循层数要求；已保留实际图片，未自动重试或复制补层。"
+                print(f"[LLAI] WARNING: {message}")
+            layer_status = {"requested": requested, "actual": actual, "matched": matched, "message": message}
         resp_json = json.dumps({
-            "code": "success",
+            "code": "layer_count_mismatch" if layer_status and not layer_status["matched"] else "success",
             "model": self.MODEL,
             "feature_mode": options.get("feature_mode", feature_mode),
             "image_count": len(tensors),
@@ -2041,6 +2092,10 @@ class LLGeminiNanoBanana3(RelayImageGenerator):
             "has_svg": False,
             "mime_summary": self._media_mime_summary(result),
             "options": options,
+            **({"layer_count_check": layer_status} if layer_status is not None else {}),
         }, ensure_ascii=False)
         print(f"[LLAI] Nano Banana 3 TIMING total={time.time()-t_total_start:.1f}s images={len(tensors)}")
-        return (img_tensor, resp_json, urls[0] if urls else "", "", "", None, {})
+        outputs = (img_tensor, resp_json, urls[0] if urls else "", "", "", None, {})
+        if layer_status is not None:
+            return {"ui": {"llai_layer_count": [layer_status]}, "result": outputs}
+        return outputs

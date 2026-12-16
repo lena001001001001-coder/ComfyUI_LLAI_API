@@ -30,7 +30,7 @@ https://api.llaiapi.host/
 | [LL GPT Image 2.6](docs/LL_GPT_IMAGE_26.md) | 固定cn.llai.xin，四款2.6模型，原图/GIF/SVG三模式，按平台规则适配比例尺寸，自动保存原文件 |
 | LL GPT Image 2.5 Generator | 固定调用 `https://cn.llai.xin/`，支持 `gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst-c`、`gpt-image-2.5-flare-c`，以及文生图和图生图 |
 | LL-Banana-image | 固定调用 `https://cn.llai.xin/`，平台 7 款香蕉模型（Nano Banana 2.1 / 2 / 2 Lite / Pro / 旧版）；切换模型时自动匹配该模型支持的画幅与 1K/2K/4K 分辨率 |
-| LL-gemini-nano-banana-3 | 固定调用 `gemini-nano-banana-3`，功能模式以两行三列单选按钮展示，支持生图、图像分层、抠图、联网生成、图像放大；已移除SVG图层和遮罩编辑 |
+| LL-gemini-nano-banana-3 | 固定调用 `gemini-nano-banana-3`，功能模式以两行三列单选按钮展示，支持生图、图像分层、抠图、联网生成、图像放大；图像分层支持 3～6 层数量按钮（默认 4 层，包含背景层）；已移除SVG图层和遮罩编辑 |
 | LL-doubao-seedream-4.5-文生图 | Doubao Seedream 4.5 文生图，支持 2K、4K 和官方像素范围内的常用尺寸 |
 | LL-doubao-seedream-4.5 | Doubao Seedream 4.5 文生图与图生图合并节点；不连接参考图时文生图，连接参考图时图生图，最多支持 14 张参考图 |
 | LL-doubao-seedream-4.0-文生图 | Doubao Seedream 4.0 文生图，节点提供 1K、2K、4K 档位，宽高比按官方要求写入提示词 |
@@ -42,6 +42,8 @@ https://api.llaiapi.host/
 | LLAI Video Generator | Grok / Veo 视频生成 |
 | LLAI Sound Generator | Suno 音乐生成 |
 | LLAI Notice | 通知与状态提示 |
+
+`LL-gemini-nano-banana-3` 的图像分层需要连接参考图。选择分层数量后，节点会要求先返回修复后的背景，再返回保持原画布位置与尺寸的透明 PNG 前景图层，数量以按钮选择为准，提示词用于补充分层内容。各层按接口返回顺序输出为 IMAGE 批次。层数通过提示词约束，不发送其他平台专用的 `metadata.num_layers` 字段；模型仍可能不遵循要求，节点会显示要求/实际层数，并在 `response` 的 `layer_count_check` 中记录核对结果，保留全部实际图片，不自动重试或复制补层。修改后需重启 ComfyUI 并刷新页面。
 
 项目里也包含若干分类节点，例如：
 
@@ -189,4 +191,4 @@ MIT
 
 ### LL-kling-video
 
-新增固定平台 Kling 视频节点，支持四类功能、模型参数联动及灰色图像端口。详见 [LL-kling-video 使用说明](docs/LL_KLING.md)。
+新增固定平台 Kling 视频节点，支持六款模型、按型号联动时长/分辨率/参考图数量及灰色图像端口，新增 Kling V4 与 V4 Flash。详见 [LL-kling-video 使用说明](docs/LL_KLING.md)。

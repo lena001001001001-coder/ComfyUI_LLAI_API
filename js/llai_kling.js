@@ -8,6 +8,14 @@ function visibility(widget, visible) {
     if (widget.inputEl) widget.inputEl.style.display = visible ? "" : "none";
 }
 
+function syncWidgetWidths(node) {
+    const width = Number(node.size?.[0]);
+    if (!Number.isFinite(width) || width <= 0) return;
+    for (const widget of node.widgets || []) {
+        widget.width = width;
+    }
+}
+
 export function applyKlingProfile(node, profiles) {
     const find = name => node.widgets?.find(w => w.name === name);
     const apiBase = find("api_base");
@@ -26,18 +34,30 @@ export function applyKlingProfile(node, profiles) {
     const v3 = ["kling-v3", "kling-v3-omni"].includes(version);
     const normal = model === "kling-video";
     const omni = model === "kling-omni-video";
+    const v4 = model === "kling-video-v4";
+    const v4Flash = model === "kling-video-v4-flash";
     const motion = model === "kling-motion-control";
     const avatar = model === "kling-avatar-image2video";
     const lip = model === "kling-advanced-lip-sync";
+    const modelVersion = find("model_version");
+    if (modelVersion) visibility(modelVersion, !v4 && !v4Flash);
     choose("size", p.sizes);
     choose("resolution", p.resolutions);
     choose("duration", (normal || omni) && !v3 ? ["5", "10"] : p.durations);
     choose("mode", (normal || omni) && !v3 ? ["std", "pro"] : p.modes);
+    if (v4) {
+        const modeToResolution = { std: "720p", pro: "1080p", "4k": "4k" };
+        const resolutionW = find("resolution");
+        const modeW = find("mode");
+        if (resolutionW && modeW && modeToResolution[modeW.value]) {
+            resolutionW.value = modeToResolution[modeW.value];
+        }
+    }
     const soundEnabled = v3 || (version === "kling-v2-6" && normal && find("mode")?.value === "pro");
     if (!soundEnabled && find("sound")) find("sound").value = false;
     const specific = {
         poll_interval: false,
-        negative_prompt: normal, cfg_scale: normal, sound: soundEnabled,
+        negative_prompt: normal || v4, cfg_scale: normal || v4, sound: soundEnabled,
         reference_video_url: motion, character_orientation: motion, keep_original_sound: motion,
         sound_file: avatar || lip, audio_id: avatar || lip,
         session_id: lip, face_id: lip, sound_start_time: lip, sound_end_time: lip,
@@ -48,7 +68,7 @@ export function applyKlingProfile(node, profiles) {
         if (w) visibility(w, show);
     }
     for (const input of node.inputs || []) {
-        const match = /^image([1-4])$/.exec(input.name);
+        const match = /^image([1-9]|10)$/.exec(input.name);
         if (!match) continue;
         const index = Number(match[1]);
         input._llaiDisabled = index > p.max_images;
@@ -59,6 +79,7 @@ export function applyKlingProfile(node, profiles) {
     }
     const computed = node.computeSize?.();
     if (computed) node.setSize?.([Math.max(360, node.size?.[0] || 0, computed[0]), computed[1]]);
+    syncWidgetWidths(node);
     node.setDirtyCanvas?.(true, true);
 }
 
@@ -67,6 +88,12 @@ app.registerExtension({
     beforeRegisterNodeDef(nodeType, nodeData) {
         if (nodeData.name !== "LLKling") return;
         const profiles = nodeData.input.required.model[1].llai_kling_profiles;
+        const oldResize = nodeType.prototype.onResize;
+        nodeType.prototype.onResize = function () {
+            const result = oldResize?.apply(this, arguments);
+            syncWidgetWidths(this);
+            return result;
+        };
         const oldCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function () {
             const result = oldCreated?.apply(this, arguments);
@@ -101,12 +128,22 @@ app.registerExtension({
                     };
                 }
             }
-            for (const name of ["model", "model_version", "mode"]) {
+            for (const name of ["model", "model_version", "mode", "resolution"]) {
                 const w = this.widgets?.find(w => w.name === name);
                 if (!w) continue;
                 const callback = w.callback;
                 w.callback = (...args) => {
                     const result = callback?.apply(w, args);
+                    if (name === "mode" && this.widgets?.find(w => w.name === "model")?.value === "kling-video-v4") {
+                        const mapped = { std: "720p", pro: "1080p", "4k": "4k" }[w.value];
+                        const resolution = this.widgets.find(widget => widget.name === "resolution");
+                        if (mapped && resolution) resolution.value = mapped;
+                    }
+                    if (name === "resolution" && this.widgets?.find(w => w.name === "model")?.value === "kling-video-v4") {
+                        const mapped = { "720p": "std", "1080p": "pro", "4k": "4k" }[w.value];
+                        const mode = this.widgets.find(widget => widget.name === "mode");
+                        if (mapped && mode) mode.value = mapped;
+                    }
                     applyKlingProfile(this, profiles);
                     return result;
                 };

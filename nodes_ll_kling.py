@@ -35,7 +35,7 @@ class LLKling(LLVeo31):
                 "mode": (choices("modes"), {"default": "pro"}),
             },
             "optional": {
-                **{f"image{i}": ("IMAGE", {"forceInput": True, "tooltip": "单张图像；普通 Kling 为首帧/尾帧，Omni 为参考图。Turbo 会上传至网页同款临时图床。"}) for i in range(1, 5)},
+                **{f"image{i}": ("IMAGE", {"forceInput": True, "tooltip": "单张图像；普通 Kling 为首帧/尾帧，Omni/V4 Flash 为参考图。"}) for i in range(1, 11)},
                 "negative_prompt": ("STRING", {"default": "", "multiline": True}),
                 "cfg_scale": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05}),
                 "sound": ("BOOLEAN", {"default": False}),
@@ -72,7 +72,7 @@ class LLKling(LLVeo31):
         limit = CN_KLING_PROFILES[model]["max_images"]
         if any(image is not None for image in images[limit:]):
             self._error(f"{model} 最多支持 {limit} 个图像输入，请断开灰色端口。")
-        if model == "kling-video" and images[1] is not None and images[0] is None:
+        if model in ("kling-video", "kling-video-v4") and images[1] is not None and images[0] is None:
             self._error("尾帧 image2 需要同时连接首帧 image1。")
         result = []
         for i, image in enumerate(images[:limit], 1):
@@ -105,33 +105,56 @@ class LLKling(LLVeo31):
         lip = model == "kling-advanced-lip-sync"
         if not lip and not prompt:
             self._error("请填写提示词。")
-        if len(prompt) > (3072 if model == "kling-3.0-turbo" and not encoded else 2500):
+        if model == "kling-video-v4":
+            ascii_chars = sum(ord(char) < 128 for char in prompt)
+            other_chars = len(prompt) - ascii_chars
+            prompt_too_long = ascii_chars / 26000 + other_chars / 11000 > 1
+        else:
+            prompt_too_long = len(prompt) > (26000 if model == "kling-video-v4-flash" else 3072 if model == "kling-3.0-turbo" and not encoded else 2500)
+        if prompt_too_long:
             self._error("提示词超过当前模型的长度限制。")
         sound = bool(options.get("sound", False))
         path = CN_KLING_PATHS.get(model)
         body = {"prompt": prompt, "mode": mode}
-        if model in ("kling-video", "kling-omni-video"):
+        if model in ("kling-video", "kling-omni-video", "kling-video-v4", "kling-video-v4-flash"):
+            is_v4 = model in ("kling-video-v4", "kling-video-v4-flash")
+            is_flash = model == "kling-video-v4-flash"
             v3 = model_version in ("kling-v3", "kling-v3-omni")
-            if not v3 and str(duration) not in ("5", "10"):
+            if model in ("kling-video", "kling-omni-video") and not v3 and str(duration) not in ("5", "10"):
                 self._error("当前版本只支持 5 或 10 秒。")
-            if mode == "4k" and not v3:
+            if model in ("kling-video", "kling-omni-video") and mode == "4k" and not v3:
                 self._error("4k 模式仅支持 V3 / V3 Omni。")
-            body.update(model_name=model_version, duration=str(duration), aspect_ratio=size, multi_shot=False)
-            if model == "kling-video":
+            if is_flash and (mode != "std" or resolution != "720p"):
+                self._error("kling-video-v4-flash 仅支持 std / 720p。")
+            if is_v4 and not is_flash and {"std": "720p", "pro": "1080p", "4k": "4k"}.get(mode) != resolution:
+                self._error("kling-video-v4 的生成模式与分辨率不匹配，请选择 std/720p、pro/1080p 或 4k/4k。")
+            body.update(model_name=model_version, duration=str(duration))
+            if not (is_v4 and encoded and not (is_flash and len(encoded) > 1)):
+                body["aspect_ratio"] = size
+            if model == "kling-omni-video":
+                body["multi_shot"] = False
+            if is_flash and len(encoded) > 1:
+                path = CN_KLING_PATHS["kling-omni-video"]
+                body.update(multi_shot=False, mode="std", image_list=[{"image_url": image} for image in encoded])
+            elif model == "kling-omni-video":
+                if encoded:
+                    body["image_list"] = [{"image_url": image} for image in encoded]
+            else:
                 path = CN_KLING_PATHS["image" if encoded else "text"]
+                if is_v4:
+                    body["resolution"] = resolution
                 if encoded:
                     body["image"] = encoded[0]
                 if len(encoded) == 2:
                     body["image_tail"] = encoded[1]
+            if model in ("kling-video", "kling-video-v4"):
                 negative = str(options.get("negative_prompt", ""))
                 cfg = float(options.get("cfg_scale", 0.5))
                 if len(negative) > 2500 or not math.isfinite(cfg) or not 0 <= cfg <= 1:
                     self._error("负面提示词最多 2500 字符；cfg_scale 必须在 0–1。")
                 body.update(negative_prompt=negative, cfg_scale=cfg)
-            elif encoded:
-                body["image_list"] = [{"image_url": image} for image in encoded]
             if sound:
-                if not (v3 or model_version == "kling-v2-6" and mode == "pro"):
+                if not (v3 or model == "kling-video" and model_version == "kling-v2-6" and mode == "pro"):
                     self._error("当前模型版本/模式不支持生成声音。")
                 body["sound"] = "on"
         elif model == "kling-3.0-turbo":
@@ -213,7 +236,7 @@ class LLKling(LLVeo31):
         if not apikey:
             self._error("请填写 apikey。")
         path, body, images = self._prepare_kling(model, model_version, prompt, size, resolution, duration, mode,
-                                                [image1, image2, image3, image4], options)
+                                                [image1, image2, image3, image4] + [options.pop(f"image{i}", None) for i in range(5, 11)], options)
         comfy.model_management.throw_exception_if_processing_interrupted()
         if model == "kling-3.0-turbo" and images:
             # Same temporary image host used by the platform's public playground.
